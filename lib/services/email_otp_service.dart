@@ -173,7 +173,11 @@ class EmailOtpService extends ChangeNotifier {
       if (ex.code == 'invalid-custom-token') return 'code-expired';
       return 'code-wrong';
     } catch (_) {
-      return 'code-wrong';
+      // v0.6.34 QA: this used to return 'code-wrong' for ANY
+      // failure — including a network/transport error — so the
+      // user retyped a CORRECT code, burned attempts and thought
+      // the code was wrong. A non-code failure is 'network-error'.
+      return 'network-error';
     }
   }
 
