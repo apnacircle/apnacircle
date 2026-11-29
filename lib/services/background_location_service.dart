@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/battery_schedule.dart';
 import '../core/location_service.dart';
+import '../core/office_hours.dart';
 import '../core/protection_level.dart';
 import '../core/removal_detection.dart';
 import '../l10n/strings.dart';
@@ -345,6 +346,38 @@ class BackgroundLocationTaskHandler extends TaskHandler {
     }
   }
 
+  /// OFFICE HOURS (v0.6.37): true when this phone must pause
+  /// location upload right now — the active circle is an office
+  /// circle AND (its hours are closed, or I have not accepted
+  /// the current hours). Reads the `info/office` node and my own
+  /// member node's `officeConsent` child directly (this isolate
+  /// has its own Firebase init). A family circle (no office
+  /// node) is never paused. Any read failure returns false —
+  /// a failed check must never pause sharing on its own.
+  Future<bool> _officePausedNow() async {
+    if (_db == null || _circleId == null || _uid == null) return false;
+    try {
+      final officeSnap = await _db!
+          .child(FirebaseConfig.circleInfoPath(_circleId!))
+          .child('office')
+          .get();
+      final officeMap = officeSnap.value;
+      if (officeMap is! Map) return false;
+      final consentSnap = await _db!
+          .child(FirebaseConfig.circleMemberPath(_circleId!, _uid!))
+          .child('officeConsent')
+          .get();
+      final consentMap = consentSnap.value;
+      return isOfficePausedNow(
+        officeMap: officeMap,
+        consentMap: consentMap is Map ? consentMap : null,
+        now: DateTime.now(),
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Stop the foreground service because I was removed from the
   /// circle (v0.6.27), and clear its saved data so a reboot or
   /// auto-restart can never resume sharing for this circle.
@@ -403,6 +436,17 @@ class BackgroundLocationTaskHandler extends TaskHandler {
     if (offlineSince != null) {
       await _maybePublishInternetOffAlert(offlineSince);
     }
+    // v0.6.37: OFFICE HOURS — the office circle is closed (or I
+    // have not consented to its current hours): STOP COLLECTING.
+    // No GPS fix, no battery, no "GPS off" alert (it carries my
+    // last known location). The tamper / connectivity alerts
+    // above carry no location and still go out. The foreground
+    // service keeps running (so it can resume at the next start
+    // time with no manual step) — it simply publishes nothing
+    // until the office opens again. A family circle is never
+    // paused by this. A failed check never pauses (fail open,
+    // retry next cycle).
+    if (await _officePausedNow()) return;
     bool servicesOn;
     try {
       servicesOn = await Geolocator.isLocationServiceEnabled();
