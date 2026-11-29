@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/avatar_letter.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
 import '../models/member.dart';
@@ -124,7 +125,7 @@ class AlertsCenterSheet extends StatelessWidget {
     final unread = history.unreadByMember[m.id] ?? 0;
     if (mine.isEmpty) {
       return ListTile(
-        leading: CircleAvatar(child: Text(m.name[0])),
+        leading: CircleAvatar(child: Text(avatarLetter(m.name))),
         title: Text(m.name),
         subtitle: Text(t('scr_alertsNoneYet')),
         trailing: _countBadge(0, unread: 0),
@@ -132,7 +133,7 @@ class AlertsCenterSheet extends StatelessWidget {
     }
     final latest = mine.first;
     return ExpansionTile(
-      leading: CircleAvatar(child: Text(m.name[0])),
+      leading: CircleAvatar(child: Text(avatarLetter(m.name))),
       title: Text(m.name),
       subtitle: Text(
         tf('scr_alertsLatest', {
