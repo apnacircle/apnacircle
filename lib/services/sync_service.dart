@@ -11,6 +11,7 @@ import '../core/app_lock_service.dart';
 import '../core/chat_paging.dart';
 import '../core/chat_retention.dart';
 import '../core/member_phone.dart';
+import '../core/office_hours.dart';
 import '../core/protection_level.dart';
 import '../l10n/strings.dart';
 import '../models/chat_message.dart';
@@ -281,9 +282,13 @@ class SyncService extends ChangeNotifier {
 
   /// Create a circle as its parent (admin). Returns (circle, null)
   /// on success, (null, error message) on failure.
+  /// [office] (v0.6.37): when set, the circle is created as an
+  /// OFFICE circle with these hours stored under `info/office`
+  /// (creator-writable per the RTDB rules — no rules change).
   Future<(CircleInfo?, String?)> createCircle(
     String name, {
     String? pinHash,
+    OfficeHoursConfig? office,
   }) async {
     if (!isAvailable) return (null, 'Sign in first to create a circle.');
     final trimmed = name.trim().isEmpty ? 'Family' : name.trim();
@@ -296,6 +301,7 @@ class SyncService extends ChangeNotifier {
         'createdBy': uid,
         'createdAt': DateTime.now().toIso8601String(),
         if (pinHash != null) 'pinHash': pinHash,
+        if (office != null) 'office': office.toMap(),
       };
       // ORDER MATTERS (RTDB rules, see FIREBASE_SETUP.md §2): the
       // circle-level read rule requires membership, so write MY
@@ -640,6 +646,91 @@ class SyncService extends ChangeNotifier {
     } catch (e) {
       debugPrint('ApnaCircle: setMemberPhone failed ($e)');
       return false;
+    }
+  }
+
+  /// OFFICE HOURS (v0.6.37) — head sets the hours for an office
+  /// circle. Writes `info/office` (an update, so the rest of the
+  /// info node is untouched). Only the circle's creator can write
+  /// info (RTDB rules v6/v7) — a worker calling this gets a
+  /// permission-denied and false. The version inside [office] is
+  /// the hours version consent binds to (see office_hours.dart).
+  Future<bool> setOfficeHours(
+    String circleId,
+    OfficeHoursConfig office,
+  ) async {
+    if (!isAvailable) return false;
+    try {
+      await _root
+          .child(FirebaseConfig.circleInfoPath(circleId))
+          .update({'office': office.toMap()});
+      return true;
+    } catch (e) {
+      debugPrint('ApnaCircle: setOfficeHours failed ($e)');
+      return false;
+    }
+  }
+
+  /// OFFICE HOURS (v0.6.37) — a worker records their own consent
+  /// to the current hours on their OWN member node. Only the
+  /// worker themself can write it (rules v5 self-update) — the
+  /// head can never write another member's consent. [status] is
+  /// 'accepted' or 'declined'; [version] is the hours version the
+  /// consent applies to.
+  Future<bool> setMyOfficeConsent(
+    String circleId,
+    String status,
+    int version,
+  ) async {
+    if (!isAvailable || uid == null) return false;
+    try {
+      await _root
+          .child(FirebaseConfig.circleMemberPath(circleId, uid!))
+          .update({
+        'officeConsent': {'status': status, 'version': version},
+      });
+      return true;
+    } catch (e) {
+      debugPrint('ApnaCircle: setMyOfficeConsent failed ($e)');
+      return false;
+    }
+  }
+
+  /// OFFICE HOURS (v0.6.37) — live stream of the `info/office`
+  /// map for one circle (null = not an office circle, or the
+  /// node is gone). The OfficeHoursService subscribes to this
+  /// for the active circle so an hours change by the head reaches
+  /// every worker's phone live.
+  Stream<Map<String, dynamic>?> officeConfigStream(String circleId) {
+    return _root
+        .child(FirebaseConfig.circleInfoPath(circleId))
+        .child('office')
+        .onValue
+        .map((event) {
+      final value = event.snapshot.value;
+      if (value is! Map) return null;
+      return asMap(value);
+    });
+  }
+
+  /// OFFICE HOURS (v0.6.37) — one-shot read of the `info/office`
+  /// map for one circle (null = not an office circle). Used by
+  /// the background location task (its own isolate reads the
+  /// nodes directly through the RTDB REST/database API — see
+  /// background_location_service.dart).
+  Future<Map<String, dynamic>?> fetchOfficeConfig(String circleId) async {
+    if (!isAvailable) return null;
+    try {
+      final snap = await _root
+          .child(FirebaseConfig.circleInfoPath(circleId))
+          .child('office')
+          .get();
+      final value = snap.value;
+      if (value is! Map) return null;
+      return asMap(value);
+    } catch (e) {
+      debugPrint('ApnaCircle: fetchOfficeConfig failed ($e)');
+      return null;
     }
   }
 
