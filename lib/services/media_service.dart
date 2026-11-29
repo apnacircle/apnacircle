@@ -1,40 +1,52 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:gal/gal.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_compress/video_compress.dart';
 
 import '../core/media_share.dart';
 import '../l10n/strings.dart';
 import '../models/chat_message.dart';
+import 'cloudinary_service.dart';
 import 'sync_service.dart';
 
 /// Media sharing (v0.6.23) — pick, compress, upload, download,
 /// prune. The server parts live in [SyncService] (chat nodes);
-/// this owns the file parts (pickers, compression, Storage, the
-/// phone's gallery / share sheet).
+/// this owns the file parts (pickers, compression, Cloudinary,
+/// the phone's gallery / share sheet).
 ///
-/// Flow: pick → compress → upload to Storage → send the chat
-/// message with the download URL (SyncService.sendMediaMessage).
-/// Download: Storage → temp file → gallery (photo/video) or the
-/// share sheet (audio/document — the user picks where it goes) →
-/// mark downloaded → when every member has it, delete the
-/// Storage file. Expired (24 h) files are pruned when any member
-/// opens the chat (throttled to once a day per phone).
+/// Flow: pick → compress → upload to Cloudinary → send the chat
+/// message with the secure URL (SyncService.sendMediaMessage).
+/// Download: plain HTTPS GET of the URL → temp file → gallery
+/// (photo/video) or the share sheet (audio/document — the user
+/// picks where it goes) → mark downloaded.
+///
+/// v0.6.36: Firebase Storage is GONE from this file. Storage can
+/// never be enabled on the Spark plan, so every upload failed
+/// with `[firebase_storage/object-not-found]`. Uploads now go to
+/// the free Cloudinary account ([CloudinaryService], unsigned,
+/// no secret in the app). Cloudinary free has no server-side
+/// delete from the app, so files stay on Cloudinary until
+/// deleted by hand in the Cloudinary console — the old "delete
+/// when every member downloaded / after 24 h" server removal
+/// cannot run here (see [pruneExpiredMedia]).
 class MediaService {
-  MediaService(this.sync);
+  MediaService(this.sync, {CloudinaryService? cloudinary})
+      : _cloudinary = cloudinary ?? CloudinaryService();
 
   final SyncService sync;
+  final CloudinaryService _cloudinary;
 
-  /// Storage path for a file: circles/{circle}/media/{sender}/
-  /// {messageId}/{fileName}. The sender uid in the path is what
-  /// the Storage rules check for uploads (see storage.rules).
+  /// LEGACY Storage path for a file: circles/{circle}/media/
+  /// {sender}/{messageId}/{fileName}. Kept ONLY so old chat
+  /// messages (which still carry a storagePath) keep parsing
+  /// and so the v0.6.23 unit test stays true — new uploads
+  /// (v0.6.36, Cloudinary) have NO storagePath at all, and
+  /// nothing in the app uploads to this path any more.
   static String storagePath({
     required String circleId,
     required String senderUid,
@@ -114,31 +126,29 @@ class MediaService {
     }
   }
 
-  /// Upload [file] to Firebase Storage. Returns (downloadUrl,
-  /// error). The caller writes the chat message afterwards with
-  /// the URL + [storagePath].
+  /// Upload [file] to Cloudinary (unsigned, [CloudinaryService]).
+  /// Returns (secureUrl, error). The caller writes the chat
+  /// message afterwards with the URL; the message carries NO
+  /// storagePath any more (null = Cloudinary-hosted, permanent —
+  /// see [downloadMedia] and [pruneExpiredMedia]).
   Future<(String?, String?)> uploadMedia({
-    required String circleId,
-    required String messageId,
     required File file,
+    required MediaType type,
     required String fileName,
     bool isUrdu = false,
   }) async {
-    final uid = sync.uid;
-    if (!sync.isAvailable || uid == null) {
+    if (!sync.isAvailable || sync.uid == null) {
       return (null, tr(isUrdu, 'svc_mediaNoInternetSend'));
     }
     try {
-      final path = storagePath(
-        circleId: circleId,
-        senderUid: uid,
-        messageId: messageId,
+      final url = await _cloudinary.uploadFile(
+        file: file,
+        type: type,
         fileName: fileName,
       );
-      final ref = FirebaseStorage.instance.ref(path);
-      await ref.putFile(file);
-      final url = await ref.getDownloadURL();
       return (url, null);
+    } on CloudinaryUploadException catch (e) {
+      return (null, trf(isUrdu, 'svc_mediaUploadFailed', {'e': e.message}));
     } catch (e) {
       return (null, trf(isUrdu, 'svc_mediaUploadFailed', {'e': e.toString()}));
     }
@@ -150,9 +160,11 @@ class MediaService {
   /// open the share sheet, so the user picks where they go
   /// (Files / Downloads) — a cancelled share is NOT counted as
   /// a download. After a successful download the file is marked
-  /// downloaded, and when every member has it, the Storage file
-  /// is deleted (best effort — the UI derives "removed" from
-  /// downloadedBy anyway).
+  /// downloaded. There is NO server delete any more: on
+  /// Cloudinary free the file cannot be deleted from the app
+  /// (needs the API secret), so it stays until deleted by hand
+  /// in the Cloudinary console — the UI derives "removed" only
+  /// for legacy Storage messages (see the chat screen).
   Future<(bool, String)> downloadMedia({
     required ChatMessage m,
     required List<String> memberIds,
@@ -160,13 +172,18 @@ class MediaService {
   }) async {
     final circleId = sync.activeCircleId;
     final url = m.mediaUrl;
-    final path = m.storagePath;
-    if (!sync.isAvailable || circleId == null || url == null || path == null) {
+    if (!sync.isAvailable || circleId == null || url == null) {
       return (false, tr(isUrdu, 'svc_mediaNoInternetDownload'));
     }
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final uploadedAt = m.mediaUploadedAtMs ?? m.atMs;
-    if (isMediaExpired(uploadedAtMs: uploadedAt, nowMs: nowMs)) {
+    // The 24-hour server expiry only ever applied to files on
+    // Firebase Storage (legacy messages, which still carry a
+    // storagePath). A Cloudinary file is permanent — its URL
+    // still works after 24 hours, so refusing the download
+    // would be a lie.
+    if (m.storagePath != null &&
+        isMediaExpired(uploadedAtMs: uploadedAt, nowMs: nowMs)) {
       return (false, tr(isUrdu, 'svc_mediaExpired24h'));
     }
     try {
@@ -174,7 +191,7 @@ class MediaService {
       final local = File(
         '${dir.path}/apnacircle_${m.id}_${m.fileName ?? 'file'}',
       );
-      await FirebaseStorage.instance.ref(path).writeToFile(local);
+      await _downloadUrlToFile(url, local);
       final type = m.mediaType ?? MediaType.document;
       if (type == MediaType.photo) {
         await Gal.putImage(local.path);
@@ -192,21 +209,6 @@ class MediaService {
         }
       }
       await sync.markMediaDownloaded(circleId, m.id);
-      // Everyone has it now — delete the server copy.
-      final downloaded = Map<String, int>.from(m.downloadedBy)
-        ..[sync.uid ?? ''] = nowMs;
-      if (allMembersDownloaded(
-        downloadedBy: downloaded,
-        memberIds: memberIds,
-        senderId: m.senderId,
-      )) {
-        try {
-          await FirebaseStorage.instance.ref(path).delete();
-        } catch (_) {
-          // Best effort — the prune catches it on the next chat
-          // open, and the UI already shows it as removed.
-        }
-      }
       final savedWhere = type == MediaType.photo || type == MediaType.video
           ? tr(isUrdu, 'svc_mediaSavedGallery')
           : tr(isUrdu, 'svc_mediaSaved');
@@ -216,49 +218,42 @@ class MediaService {
     }
   }
 
-  /// Delete expired / fully-downloaded media files from Storage.
-  /// Runs at most once a day per phone. Returns how many files
-  /// were deleted. The chat messages themselves stay — only the
-  /// files go (the message follows the 1-week chat rule).
+  /// Plain HTTPS GET of [url] into [target], streamed (never
+  /// loaded whole into memory). Throws on a non-2xx status.
+  Future<void> _downloadUrlToFile(String url, File target) async {
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(Uri.parse(url));
+      final response = await request.close();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw HttpException(
+          'HTTP ${response.statusCode}',
+          uri: Uri.parse(url),
+        );
+      }
+      final sink = target.openWrite();
+      try {
+        await sink.addStream(response);
+      } finally {
+        await sink.close();
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Delete expired / fully-downloaded media files from the
+  /// server — v0.6.36: there is nothing to delete any more.
+  /// On Cloudinary free, files can only be deleted with the API
+  /// secret, which must never live in the app, so uploaded files
+  /// stay on Cloudinary until deleted by hand in the Cloudinary
+  /// console (see README v0.6.36). The chat messages themselves
+  /// still vanish after the 1-week chat rule. Kept (returning 0)
+  /// so the chat screen's call site does not change.
   Future<int> pruneExpiredMedia({
     required String circleId,
     required List<String> memberIds,
   }) async {
-    if (!sync.isAvailable) return 0;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final lastKey = 'media_prune_last_$circleId';
-      final last = prefs.getInt(lastKey) ?? 0;
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
-      if (nowMs - last < const Duration(days: 1).inMilliseconds) {
-        return 0;
-      }
-      final messages = await sync.readChatMessages(circleId);
-      int removed = 0;
-      for (final m in messages) {
-        if (removed >= 50) break;
-        if (!m.hasMedia || m.storagePath == null) continue;
-        final uploadedAt = m.mediaUploadedAtMs ?? m.atMs;
-        if (!shouldDeleteMediaFromServer(
-          uploadedAtMs: uploadedAt,
-          nowMs: nowMs,
-          downloadedBy: m.downloadedBy,
-          memberIds: memberIds,
-          senderId: m.senderId,
-        )) {
-          continue;
-        }
-        try {
-          await FirebaseStorage.instance.ref(m.storagePath!).delete();
-          removed++;
-        } catch (_) {
-          // Already gone (another phone deleted it first) — fine.
-        }
-      }
-      await prefs.setInt(lastKey, nowMs);
-      return removed;
-    } catch (_) {
-      return 0;
-    }
+    return 0;
   }
 }
