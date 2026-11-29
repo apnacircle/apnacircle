@@ -105,8 +105,9 @@ class _ChatScreenState extends State<ChatScreen> {
       // v0.6.21: 1-week retention — prune expired messages from the
       // server (at most once a day per phone, inside the call).
       unawaited(sync.pruneOldChatMessages(sync.activeCircleId!));
-      // v0.6.23: media prune — delete expired / fully-downloaded
-      // files from Storage (at most once a day per phone).
+      // v0.6.23: media prune — v0.6.36: on Cloudinary free there
+      // is no server delete from the app, so prune is a no-op
+      // returning 0 (kept so this call site does not change).
       final family = context.read<FamilyService>();
       unawaited(context.read<MediaService>().pruneExpiredMedia(
             circleId: sync.activeCircleId!,
@@ -412,6 +413,10 @@ class _ChatScreenState extends State<ChatScreen> {
   /// the file uploaded AND the chat message was sent — the voice
   /// caller keeps the recording in review on false, so Send can
   /// be retried instead of the note being lost (v0.6.34).
+  /// v0.6.36: the upload goes to Cloudinary (unsigned), so the
+  /// message carries NO storagePath — null means
+  /// Cloudinary-hosted, and such files are never shown as
+  /// "Removed" (see [_mediaRow]).
   Future<bool> _uploadAndSendMediaFile({
     required File file,
     required MediaType type,
@@ -430,9 +435,8 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     final messageId = sync.newChatMessageKey(circleId);
     final (url, uploadError) = await media.uploadMedia(
-      circleId: circleId,
-      messageId: messageId,
       file: file,
+      type: type,
       fileName: fileName,
       isUrdu: isUrdu,
     );
@@ -457,12 +461,7 @@ class _ChatScreenState extends State<ChatScreen> {
         at: DateTime.now(),
         mediaType: type,
         mediaUrl: url,
-        storagePath: MediaService.storagePath(
-          circleId: circleId,
-          senderUid: sync.uid ?? 'me',
-          messageId: messageId,
-          fileName: fileName,
-        ),
+        storagePath: null,
         fileName: fileName,
         fileSize: size,
         mediaUploadedAtMs: DateTime.now().millisecondsSinceEpoch,
@@ -602,9 +601,9 @@ class _ChatScreenState extends State<ChatScreen> {
   /// banner). On success the review clears and the temp file is
   /// deleted. On failure the REAL upload error is shown and the
   /// recording STAYS in review — the Send button stays visible
-  /// so the user can retry instead of re-recording. Until a
-  /// file host is picked, Storage uploads fail here, so the
-  /// user will see that error rather than a silent nothing.
+  /// so the user can retry instead of re-recording. Uploads go
+  /// to Cloudinary now (v0.6.36); a failure here is a real
+  /// network / Cloudinary error, not the old "no file host".
   Future<void> _sendPendingVoiceMessage() async {
     final file = _pendingVoiceFile;
     if (file == null || !_voiceFlow.canSend) return;
@@ -682,8 +681,12 @@ class _ChatScreenState extends State<ChatScreen> {
   /// (photo), play tile (video), or file line (audio/document),
   /// with Download / Downloaded / Removed states. "Removed"
   /// means the server file is gone: 24 hours passed, or every
-  /// member already downloaded it. The chat message itself stays
-  /// until the 1-week chat rule.
+  /// member already downloaded it — but ONLY for legacy Firebase
+  /// Storage messages (storagePath != null). v0.6.36 Cloudinary
+  /// files (storagePath == null) are permanent until deleted by
+  /// hand in the Cloudinary console, so they are never shown as
+  /// removed. The chat message itself stays until the 1-week
+  /// chat rule.
   Widget _mediaRow(ChatMessage m, {required bool isUrdu}) {
     String t(String key) => tr(isUrdu, key);
     final sync = context.read<SyncService>();
@@ -698,8 +701,12 @@ class _ChatScreenState extends State<ChatScreen> {
       memberIds: memberIds,
       senderId: m.senderId,
     );
+    // v0.6.36: only a Storage-hosted file can be gone from the
+    // server. A Cloudinary URL keeps working, so it is never
+    // "Removed" however old it is or however many members
+    // downloaded it.
+    final removed = m.storagePath != null && (expired || allDownloaded);
     final iDownloaded = m.downloadedBy.containsKey(myUid);
-    final removed = expired || allDownloaded;
     final type = m.mediaType ?? MediaType.document;
     final sizeLabel = m.fileSize == null
         ? ''
