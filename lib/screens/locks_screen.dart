@@ -243,7 +243,12 @@ class _LocksScreenState extends State<LocksScreen>
       _locationLocked = locationLocked;
       _internetLockAlert = internetAlert;
     });
-    if (healed || pending != null) _publishLocks();
+    // v0.6.33: a legacy all-locked preset list was migrated to
+    // unlocked by fromJson — publish the corrected list so the
+    // server node is fixed too, not just this screen.
+    final migrated =
+        (pending?.wasMigrated ?? false) || (settings?.wasMigrated ?? false);
+    if (healed || pending != null || migrated) _publishLocks();
   }
 
   /// Push the current list + switches to the target child's phone
@@ -449,6 +454,19 @@ class _LocksScreenState extends State<LocksScreen>
     });
   }
 
+  /// Card subtitle for one app (v0.6.33): an UNLOCKED app never
+  /// shows "Locked all the time" — it shows the unlocked state
+  /// (existing 'openNow' key). A locked app shows its schedule
+  /// summary as before (custom apps keep the "added by parent"
+  /// prefix).
+  String _appSubtitle(LockedApp app, {required bool isUrdu}) {
+    if (!app.locked) return tr(isUrdu, 'openNow');
+    final summary = app.scheduleSummary(isUrdu: isUrdu);
+    return app.isCustom
+        ? trf(isUrdu, 'scr_lockAddedByParent', {'summary': summary})
+        : summary;
+  }
+
   Widget _timeLockEditor(LockedApp app) {
     final lang = context.watch<LanguageService>();
     final isUrdu = lang.isUrdu;
@@ -609,8 +627,6 @@ class _LocksScreenState extends State<LocksScreen>
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageService>();
     String t(String key) => tr(lang.isUrdu, key);
-    String tf(String key, [Map<String, Object> args = const {}]) =>
-        trf(lang.isUrdu, key, args);
     final family = context.watch<FamilyService>();
     final sync = context.watch<SyncService>();
     final amAdmin = sync.activeCircle?.isAdmin ?? false;
@@ -752,13 +768,7 @@ class _LocksScreenState extends State<LocksScreen>
                     contentPadding: EdgeInsets.zero,
                     title: Text(app.name),
                     subtitle: Text(
-                      app.isCustom
-                          ? tf('scr_lockAddedByParent', {
-                              'summary': app.scheduleSummary(
-                                isUrdu: lang.isUrdu,
-                              ),
-                            })
-                          : app.scheduleSummary(isUrdu: lang.isUrdu),
+                      _appSubtitle(app, isUrdu: lang.isUrdu),
                     ),
                     value: app.locked,
                     onChanged: (v) => _withPin(
