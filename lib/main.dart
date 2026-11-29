@@ -22,6 +22,7 @@ import 'services/firebase_bootstrap.dart';
 import 'services/join_request_service.dart';
 import 'services/media_service.dart';
 import 'services/notification_service.dart';
+import 'services/office_hours_service.dart';
 import 'services/onboarding_service.dart';
 import 'services/pin_service.dart';
 import 'services/sim_change_service.dart';
@@ -32,6 +33,7 @@ import 'services/sync_service.dart';
 import 'services/trial_service.dart';
 import 'services/voice_message_service.dart';
 import 'widgets/join_request_overlay.dart';
+import 'widgets/office_consent_overlay.dart';
 
 /// ApnaCircle entry point.
 ///
@@ -64,17 +66,31 @@ Future<void> main() async {
   final sosSms = SosSmsService(sms);
   final pin = PinService();
   final family = FamilyService()..attachSync(sync);
+  // v0.6.37: office hours — the head sets the hours, workers
+  // consent, and the circle closes automatically after hours.
+  // Created before calls so CallService can refuse calls in a
+  // closed office circle.
+  final officeHours = OfficeHoursService(sync: sync, family: family);
   // v0.6.21: calls — the incoming-call ring is wired to the loud
   // notification here (CallService itself never touches the
   // notification plugin).
   final calls = CallService(
     family: family,
+    officeHours: officeHours,
     onIncomingCall: (call) => notifications.showIncomingCall(
       callerName: call.fromName,
       isVideo: call.type == CallType.video,
       callId: call.id,
     ),
   );
+  // v0.6.37: the onOfficeClosed hook ends any live call in that
+  // circle the moment the office closes (the call screen closes
+  // with it; the closed banner explains why).
+  officeHours.onOfficeClosed = () {
+    if (calls.activeCall != null) {
+      unawaited(calls.endCall());
+    }
+  };
   // v0.6.21: the alerts centre (bell badge + per-member history).
   final alertHistory = AlertHistoryService(family: family);
   // v0.6.21: local chat deletes (delete for me / clear chat).
@@ -132,6 +148,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: notifications),
         ChangeNotifierProvider.value(value: family),
         ChangeNotifierProvider.value(value: calls),
+        ChangeNotifierProvider.value(value: officeHours),
         ChangeNotifierProvider.value(value: alertHistory),
         ChangeNotifierProvider.value(value: chatDeletes),
         Provider.value(value: media),
@@ -216,8 +233,13 @@ class ApnaCircleApp extends StatelessWidget {
       // above the navigator, so a pending request surfaces with
       // working Allow / Deny wherever the parent is in the app —
       // any tab, Settings, Locks, Chat, or a pushed screen.
-      builder: (context, child) => JoinRequestOverlay(
-        child: child ?? const SizedBox.shrink(),
+      // v0.6.37: the office-consent overlay sits above it, so a
+      // worker's Accept / Decline card for new office hours
+      // surfaces the same way, wherever they are in the app.
+      builder: (context, child) => OfficeConsentOverlay(
+        child: JoinRequestOverlay(
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
       home: const AppRoot(),
     );
