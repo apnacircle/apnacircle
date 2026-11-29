@@ -12,11 +12,19 @@ import '../services/sync_service.dart';
 /// the child can do INSIDE the app to escape must demand the
 /// parent's code:
 ///
-/// * "Delete my account" — child role: parent PIN first.
-/// * "Sign out" — child role: same gate (signing out is how a child
-///   drops out of the circle silently).
-/// * Disabling Device Admin from inside the app — child role: same
-///   gate.
+/// * "Delete my account" — child or member role: parent PIN first.
+/// * "Sign out" — child or member role: same gate (signing out is
+///   how a child or member drops out of the circle silently).
+/// * Disabling Device Admin from inside the app — child or member
+///   role: same gate.
+///
+/// v0.6.35 correction (user order): the gate covers BOTH child and
+/// member — a member must not be able to delete the app or leave
+/// the circle without the admin's permission. 'elderly' stays
+/// ungated, exactly as before. The distinction is now clean:
+/// child vs member differs on app locks + alert control, but BOTH
+/// need the admin's PIN to escape (sign out / delete account /
+/// leave circle).
 ///
 /// Parent role: NEVER gated. Demo mode (no circle): no parent PIN
 /// exists, so nothing is gated. The lock-screen / app-lock PIN
@@ -28,9 +36,10 @@ import '../services/sync_service.dart';
 /// network-touching part.
 
 /// True when this role must pass the parent PIN before using an
-/// escape hatch: a CHILD in a circle. Every other role — parent,
-/// elderly, member — and demo mode (no role) are unaffected.
-bool childEscapeNeedsParentPin(String? role) => role == 'child';
+/// escape hatch: a CHILD or a MEMBER in a circle. Every other
+/// role — parent, elderly — and demo mode (no role) are unaffected.
+bool childEscapeNeedsParentPin(String? role) =>
+    role == 'child' || role == 'member';
 
 /// Verify an entered PIN against a stored hash. Same scheme as
 /// LockActivity and PinService: SHA-256 of "apnacircle:<pin>".
