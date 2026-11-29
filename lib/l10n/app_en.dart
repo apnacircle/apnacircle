@@ -431,6 +431,7 @@ const Map<String, String> enStrings = {
   'scr_alertsNoMembers': 'No family members yet.',
   'scr_alertsFor': 'Alerts for {name} — {count} alerts',
   'scr_alertsIntro': 'Each alert has its own switch. Changing a switch needs the parent PIN — except "SOS by SMS", which anyone can turn on.',
+  'alert_member_intro': 'You control your own alerts — each switch changes right away, no parent PIN needed.',
   'scr_alertsCenterTitle': 'Alerts — {count} total',
   'scr_alertsMarkAllRead': 'Mark all read',
   'scr_alertsCenterHint': 'Tap a member to see their alerts — what it was, and when.',
@@ -501,6 +502,7 @@ const Map<String, String> enStrings = {
   'scr_lockEnable': 'Enable App Lock',
   'scr_lockEveryChild': 'Every child\'s phone needs this ON — it can only be turned on from that phone itself, never from the parent phone.',
   'scr_lockLocksFor': 'Locks for',
+  'lock_member_onlyChildren': 'Only children can have their apps locked. Members and elderly manage their own apps — pick a child to set locks for.',
   'scr_lockChangesLive': 'Changes here are sent to that member\'s phone live.',
   'scr_lockCallDistance': 'Call distance — member\'s mobile number',
   'scr_lockMobileNumber': 'Mobile number',
@@ -568,6 +570,8 @@ const Map<String, String> enStrings = {
   'scr_homeAllowed': '{name} has been allowed — they can now join the circle.',
   'scr_homeDenied': '{name} has been denied.',
   'scr_homeDecisionFailed': 'Decision could not be saved — check the internet and try again.',
+  'join_role_label': 'Role',
+  'join_role_proposed': 'Requested role: {role}',
   'scr_homeSmsStatus': 'Received by SMS · {time} · {distance} away',
   'scr_homeBatteryOld': '{battery} (old)',
   'scr_homeBatteryPct': 'Battery {pct}%',
@@ -734,4 +738,11 @@ const Map<String, String> enStrings = {
   // v0.6.32 (coordinator) — sender-name fallback when the account
   // has no display name, phone, or email at all.
   'svc_meName': 'Me',
+  // v0.6.35 part 4 — circle / role clarity: short badge labels
+  // (never the raw stored role string) + the active-circle line.
+  'circle_role_admin': 'Admin',
+  'circle_role_child': 'Child',
+  'circle_role_member': 'Member',
+  'circle_role_elderly': 'Elderly',
+  'circle_role_active': '{name} — you are {role} in this circle',
 };
