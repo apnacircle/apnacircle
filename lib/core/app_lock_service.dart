@@ -141,7 +141,17 @@ class LockSettings {
   /// list (see below). Never serialized — [toJson] never writes
   /// it, so it is purely a signal to the caller (the Locks screen
   /// publishes the corrected list when this is true).
+  ///
+  /// v0.6.34: [toJson] DOES stamp a schema marker ([schemaVersion])
+  /// on every publish. The legacy migration in [fromJson] fires
+  /// ONLY when that marker is absent — i.e. the node was written
+  /// by pre-v0.6.34 code, which could not distinguish the old
+  /// all-locked default from a parent deliberately locking all 8
+  /// presets. A stamped node keeps its stored values exactly.
   final bool wasMigrated;
+
+  /// v0.6.34 schema marker written by [toJson] on every publish.
+  static const int schemaVersion = 634;
 
   const LockSettings({
     this.apps = const [],
@@ -164,6 +174,7 @@ class LockSettings {
       );
 
   Map<String, dynamic> toJson() => {
+        'v': schemaVersion,
         'apps': apps.map((a) => a.toJson()).toList(),
         'locationLocked': locationLocked,
         'internetAlert': internetAlert,
@@ -184,19 +195,32 @@ class LockSettings {
         }
       }
     }
-    // v0.6.33 LEGACY MIGRATION: before v0.6.33 every preset was
-    // stored locked=true, so a fresh child showed all 8 presets
-    // locked. If the stored list is EXACTLY the 8 presets (same
-    // package names, no custom entries) with ALL locked=true, it
-    // is the old default — return them all unlocked. Anything
-    // else is a deliberate choice and stays exactly as stored:
-    // a single deliberately locked app, any custom app, or a
-    // partially-locked preset list is never touched.
+    // v0.6.33 LEGACY MIGRATION (v0.6.34: marker-gated): before
+    // v0.6.33 every preset was stored locked=true, so a fresh
+    // child showed all 8 presets locked. If the stored list is
+    // EXACTLY the 8 presets (same package names, no custom
+    // entries) with ALL locked=true, it is the old default —
+    // return them all unlocked. Anything else is a deliberate
+    // choice and stays exactly as stored: a single deliberately
+    // locked app, any custom app, or a partially-locked preset
+    // list is never touched.
+    //
+    // v0.6.34 HOLE FIX: the old code could not tell that legacy
+    // default apart from a parent who DELIBERATELY locked all 8
+    // presets — and the child's subscription (fromJson, then
+    // applyLocks) applied the migrated unlocked list, so the
+    // parent's screen showed locked while the child's phone
+    // blocked nothing (fault #5). The migration now fires ONLY
+    // when the 'v' marker is ABSENT, i.e. the node was written
+    // by pre-v0.6.34 code. Every v0.6.34 publish stamps 'v',
+    // so a deliberate all-8 lock published by v0.6.34 code
+    // stays locked.
     var wasMigrated = false;
     var migratedApps = apps;
     final presetPackages =
         AppLockService.presets.map((a) => a.packageName).toSet();
-    if (apps.length == presetPackages.length &&
+    if (json['v'] == null &&
+        apps.length == presetPackages.length &&
         apps.every((a) => !a.isCustom && a.locked) &&
         apps.map((a) => a.packageName).toSet().containsAll(presetPackages)) {
       wasMigrated = true;
@@ -280,6 +304,13 @@ class AppLockService {
   /// schedule, so native code can re-evaluate time windows itself.
   /// Returns false when the native lock service is not active
   /// (e.g. Accessibility permission not granted yet).
+  /// v0.6.34: also returns false (never throws) when the channel
+  /// has no native handler — MissingPluginException does NOT
+  /// extend PlatformException, so the old catch let it escape as
+  /// an uncaught async error out of every fire-and-forget caller
+  /// (Home's lock subscription, the Locks screen), and the apply
+  /// silently never happened. A false return means "not enforced
+  /// on this phone" — callers must not treat it as applied.
   static Future<bool> applyLocks(List<LockedApp> apps) async {
     try {
       final result = await _channel.invokeMethod<bool>('applyLocks', {
@@ -288,6 +319,8 @@ class AppLockService {
       });
       return result ?? false;
     } on PlatformException {
+      return false;
+    } on MissingPluginException {
       return false;
     }
   }
@@ -339,11 +372,15 @@ class AppLockService {
   /// Is the native AccessibilityService enabled on THIS phone?
   /// False until the user turns it on in Settings → Accessibility.
   /// Locks cannot work on this phone while this is false.
+  /// v0.6.34: a missing channel also reports false, never throws
+  /// (MissingPluginException is not a PlatformException).
   static Future<bool> isServiceEnabled() async {
     try {
       return await _channel.invokeMethod<bool>('isLockServiceEnabled') ??
           false;
     } on PlatformException {
+      return false;
+    } on MissingPluginException {
       return false;
     }
   }
@@ -356,6 +393,8 @@ class AppLockService {
       await _channel.invokeMethod<void>('openAccessibilitySettings');
     } on PlatformException {
       // No-op: the button just does nothing on a phone without it.
+    } on MissingPluginException {
+      // Same: no native handler, nothing to open.
     }
   }
 }
