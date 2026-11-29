@@ -115,6 +115,9 @@ class _JoinRequestScreenState extends State<JoinRequestScreen> {
   /// The parent approved: run the normal join now (member node +
   /// role entry — the child's own writes), cache the parent PIN
   /// hash for the offline gates, and let AppRoot move on.
+  /// v0.6.35: the role comes from the PARENT's approval
+  /// ([approvedRole] on the request) — never the joiner's
+  /// proposal, never a hardcoded 'child'.
   Future<void> _joinAfterApproval(JoinRequest req) async {
     if (_joiningAfterApproval) return;
     _joiningAfterApproval = true;
@@ -125,7 +128,7 @@ class _JoinRequestScreenState extends State<JoinRequestScreen> {
     final (circle, err) = await sync.joinCircle(
       req.inviteCode,
       phoneNumber: req.phone,
-      role: 'child',
+      role: joinRequestApprovedRole(req),
       displayName: req.name,
       isUrdu: isUrdu,
     );
