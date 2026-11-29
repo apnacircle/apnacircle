@@ -31,6 +31,7 @@ import 'services/setup_service.dart';
 import 'services/sync_service.dart';
 import 'services/trial_service.dart';
 import 'services/voice_message_service.dart';
+import 'widgets/join_request_overlay.dart';
 
 /// ApnaCircle entry point.
 ///
@@ -211,6 +212,13 @@ class ApnaCircleApp extends StatelessWidget {
       ],
       // Urdu = RTL. Flutter flips layout automatically for Locale('ur').
       theme: ApnaCircleTheme.light,
+      // v0.6.34 (fault #9): the global join-request overlay sits
+      // above the navigator, so a pending request surfaces with
+      // working Allow / Deny wherever the parent is in the app —
+      // any tab, Settings, Locks, Chat, or a pushed screen.
+      builder: (context, child) => JoinRequestOverlay(
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: const AppRoot(),
     );
   }
