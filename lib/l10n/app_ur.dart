@@ -432,6 +432,7 @@ const Map<String, String> urStrings = {
   'scr_alertsNoMembers': 'ابھی کوئی فیملی ممبر نہیں ہے۔',
   'scr_alertsFor': '{name} کے الرٹس — {count} الرٹس',
   'scr_alertsIntro': 'ہر الرٹ کا اپنا سوئچ ہے۔ سوئچ بدلنے کے لیے والدین کا پن چاہیے — سوائے "SMS سے SOS" کے، جسے کوئی بھی آن کر سکتا ہے۔',
+  'alert_member_intro': 'آپ اپنے الرٹس خود کنٹرول کرتے ہیں — ہر سوئچ فوراً بدل جاتا ہے، والدین کے PIN کی ضرورت نہیں۔',
   'scr_alertsCenterTitle': 'الرٹس — کل {count}',
   'scr_alertsMarkAllRead': 'سب پڑھے ہوئے کریں',
   'scr_alertsCenterHint': 'کسی ممبر پر ٹیپ کریں — ان کے الرٹس دیکھیں، کیا تھا اور کب۔',
@@ -502,6 +503,7 @@ const Map<String, String> urStrings = {
   'scr_lockEnable': 'ایپ لاک فعال کریں',
   'scr_lockEveryChild': 'ہر بچے کے فون پر یہ آن ہونا چاہیے — یہ صرف اسی فون سے آن ہو سکتا ہے، والدین کے فون سے کبھی نہیں۔',
   'scr_lockLocksFor': 'لاک برائے',
+  'lock_member_onlyChildren': 'صرف بچوں کی ایپس لاک ہو سکتی ہیں۔ ممبر اور بزرگ اپنی ایپس خود سنبھالتے ہیں — لاک لگانے کے لیے کسی بچے کو منتخب کریں۔',
   'scr_lockChangesLive': 'یہاں کی تبدیلیاں اس ممبر کے فون پر فوراً بھیجی جاتی ہیں۔',
   'scr_lockCallDistance': 'کال کا فاصلہ — ممبر کا موبائل نمبر',
   'scr_lockMobileNumber': 'موبائل نمبر',
@@ -569,6 +571,8 @@ const Map<String, String> urStrings = {
   'scr_homeAllowed': '{name} کو اجازت دے دی گئی — وہ اب سرکل میں شامل ہو سکتا ہے۔',
   'scr_homeDenied': '{name} کو مسترد کر دیا گیا۔',
   'scr_homeDecisionFailed': 'فیصلہ محفوظ نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+  'join_role_label': 'رول',
+  'join_role_proposed': 'درخواست کردہ رول: {role}',
   'scr_homeSmsStatus': 'ایس ایم ایس سے موصول · {time} · {distance} دور',
   'scr_homeBatteryOld': '{battery} (پرانی)',
   'scr_homeBatteryPct': 'بیٹری {pct}%',
@@ -735,4 +739,11 @@ const Map<String, String> urStrings = {
   // v0.6.32 (coordinator) — sender-name fallback when the account
   // has no display name, phone, or email at all.
   'svc_meName': 'میں',
+  // v0.6.35 part 4 — circle / role clarity: short badge labels
+  // (never the raw stored role string) + the active-circle line.
+  'circle_role_admin': 'ایڈمن',
+  'circle_role_child': 'بچہ',
+  'circle_role_member': 'ممبر',
+  'circle_role_elderly': 'بزرگ',
+  'circle_role_active': '{name} — آپ اس سرکل میں {role} ہیں',
 };
