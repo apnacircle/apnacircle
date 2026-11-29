@@ -281,9 +281,10 @@ class _SettingsScreenState extends State<SettingsScreen>
     String t(String key) => tr(lang.isUrdu, key);
     final auth = context.read<AuthService>();
     final sync = context.read<SyncService>();
-    // Escape-hatch gate (v0.6.13, part E — same as CircleScreen):
-    // a CHILD deleting their account must first enter the parent
-    // PIN (the SAME parent PIN that unlocks apps). Parent role:
+    // Escape-hatch gate (v0.6.13, part E — same as CircleScreen;
+    // v0.6.35: covers member too): a CHILD or a MEMBER deleting
+    // their account must first enter the parent PIN (the SAME
+    // parent PIN that unlocks apps). Parent and elderly roles:
     // never gated. No hash anywhere = fail closed.
     if (childEscapeNeedsParentPin(sync.activeCircle?.role)) {
       final hash = await resolveParentPinHash(
