@@ -34,6 +34,19 @@ class Member {
   /// older apps; never sent on location/battery updates.
   final String? inviteCode;
 
+  /// Office-hours consent (v0.6.37), stored on this member's OWN
+  /// node as `officeConsent: {status, version}` — only the worker
+  /// themself can write it (rules v5 self-update). Null = the
+  /// worker has never answered (pending). The version binds the
+  /// consent to the hours it was given for: when the head changes
+  /// the hours, the version changes and the old consent goes
+  /// stale (pending again) until the worker re-accepts.
+  /// 'accepted' | 'declined' | null (pending).
+  final String? officeConsentStatus;
+
+  /// The [OfficeHoursConfig.version] the consent above applies to.
+  final int? officeConsentVersion;
+
   /// True when this member's shown location arrived by SMS while
   /// their phone was offline (v0.3). The map labels it "SMS se
   /// aayi" with the SMS time — it is a 15-minute snapshot, not live.
@@ -54,6 +67,8 @@ class Member {
     this.locationViaSms = false,
     this.protection = ProtectionLevel.unknown,
     this.inviteCode,
+    this.officeConsentStatus,
+    this.officeConsentVersion,
     Map<AlertType, bool>? alerts,
   }) : alerts = alerts ?? const {};
 
@@ -91,6 +106,8 @@ class Member {
     ProtectionLevel? protection,
     Map<AlertType, bool>? alerts,
     String? inviteCode,
+    String? officeConsentStatus,
+    int? officeConsentVersion,
   }) =>
       Member(
         id: id,
@@ -107,6 +124,10 @@ class Member {
         locationViaSms: locationViaSms ?? this.locationViaSms,
         protection: protection ?? this.protection,
         inviteCode: inviteCode ?? this.inviteCode,
+        officeConsentStatus:
+            officeConsentStatus ?? this.officeConsentStatus,
+        officeConsentVersion:
+            officeConsentVersion ?? this.officeConsentVersion,
         alerts: alerts ?? this.alerts,
       );
 
@@ -125,6 +146,12 @@ class Member {
         'locationViaSms': locationViaSms,
         'protection': protection.wireValue,
         if (inviteCode != null) 'inviteCode': inviteCode,
+        if (officeConsentStatus != null)
+          'officeConsent': {
+            'status': officeConsentStatus,
+            if (officeConsentVersion != null)
+              'version': officeConsentVersion,
+          },
         'alerts': {for (final e in alerts.entries) e.key.name: e.value},
       };
 
@@ -154,6 +181,10 @@ class Member {
         protection:
             ProtectionLevel.fromWire(j['protection'] as String?),
         inviteCode: j['inviteCode'] as String?,
+        officeConsentStatus:
+            (j['officeConsent'] as Map?)?['status'] as String?,
+        officeConsentVersion:
+            (j['officeConsent'] as Map?)?['version'] as int?,
         alerts: {
           for (final e in (j['alerts'] as Map? ?? {}).entries)
             AlertType.values.firstWhere(
