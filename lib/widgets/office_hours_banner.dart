@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/language_service.dart';
 import '../core/office_hours.dart';
 import '../l10n/strings.dart';
+import '../screens/pin_gate_dialog.dart';
 import '../services/family_service.dart';
 import '../services/office_hours_service.dart';
+import '../services/pin_service.dart';
+import '../services/sync_service.dart';
 
 /// The office-hours banner (v0.6.37): one line in the circle
 /// (Map tab + Circle screen) that always shows the hours and
@@ -136,6 +141,26 @@ class OfficeHoursBanner extends StatelessWidget {
   }
 
   static Future<void> _openEditor(
+    BuildContext context,
+    OfficeHoursService office,
+    OfficeHoursConfig config,
+  ) async {
+    // v0.6.38: editing the hours from the banner needs the parent
+    // PIN first — same gate as the Circle screen, so the editor
+    // only opens on a correct PIN.
+    final sync = context.read<SyncService>();
+    final pin = context.read<PinService>();
+    await askParentPinForOfficeHours(
+      context,
+      sync: sync,
+      pin: pin,
+      onUnlocked: () {
+        unawaited(_openEditorNow(context, office, config));
+      },
+    );
+  }
+
+  static Future<void> _openEditorNow(
     BuildContext context,
     OfficeHoursService office,
     OfficeHoursConfig config,
