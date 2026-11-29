@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/circle_role.dart';
 import '../core/escape_gate.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
@@ -214,11 +215,12 @@ class _CircleScreenState extends State<CircleScreen> {
     if (circle != null) _joinPhone.clear();
   }
 
-  /// Escape-hatch gate (v0.6.13, part E): a CHILD signing out or
-  /// deleting their account must first enter the parent PIN — the
-  /// SAME parent PIN that unlocks apps (one PIN for everything).
-  /// Signing out is how a child drops out of the circle silently,
-  /// so it is gated exactly like deleting. Parent role: never
+  /// Escape-hatch gate (v0.6.13, part E; v0.6.35: covers member
+  /// too): a CHILD or a MEMBER signing out or deleting their
+  /// account must first enter the parent PIN — the SAME parent PIN
+  /// that unlocks apps (one PIN for everything). Signing out is how
+  /// a child or member drops out of the circle silently, so it is
+  /// gated exactly like deleting. Parent and elderly roles: never
   /// gated. No hash anywhere (never set, or offline with nothing
   /// stored) = fail closed: the escape is blocked, with a plain
   /// message, never let through unverified.
@@ -407,14 +409,45 @@ class _CircleScreenState extends State<CircleScreen> {
                 children: [
                   for (final c in sync.myCircles)
                     RadioListTile<String>(
-                      title: Text(c.name),
+                      // v0.6.35 part 4: a CLEAR role badge per circle
+                      // next to the name — Admin / Child / Member /
+                      // Elderly, translated, never the raw stored
+                      // role string. One account can admin one
+                      // circle and be a child in another, so the
+                      // badge (not just the subtitle) must say
+                      // which is which at a glance. The radio
+                      // switch behaviour is unchanged.
+                      title: Row(
+                        children: [
+                          Expanded(child: Text(c.name)),
+                          const SizedBox(width: 8),
+                          Chip(
+                            label: Text(
+                              circleRoleLabel(c.role, lang.isUrdu),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            backgroundColor: circleRoleIsAdmin(c.role)
+                                ? Colors.green.shade100
+                                : Colors.blueGrey.shade100,
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            padding: EdgeInsets.zero,
+                          ),
+                        ],
+                      ),
                       subtitle: Text(
                         c.inviteCode.isNotEmpty
                             ? tf('onb_circleRoleCode', {
-                                'role': c.role,
+                                'role': circleRoleLabel(c.role, lang.isUrdu),
                                 'code': c.inviteCode,
                               })
-                            : tf('onb_circleRoleOnly', {'role': c.role}),
+                            : tf('onb_circleRoleOnly', {
+                                'role': circleRoleLabel(c.role, lang.isUrdu),
+                              }),
                       ),
                       value: c.id,
                       // v0.6.28: delete a circle I parent — circles
