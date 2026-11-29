@@ -361,8 +361,15 @@ class FamilyService extends ChangeNotifier {
   void setAlert(String memberId, AlertType type, bool value) {
     final i = _members.indexWhere((m) => m.id == memberId);
     if (i < 0) return;
-    final alerts = Map<AlertType, bool>.of(_members[i].alerts)
-      ..[type] = value;
+    // v0.6.34 QA: start from the defaults, not from the stored
+    // map — a fresh member's map is empty, so toggling ONE alert
+    // used to publish a partial map ({sos: true}) and silently
+    // turn every other default-ON alert OFF on the server.
+    final alerts = {
+      ...defaultAlertSettings(),
+      ..._members[i].alerts,
+      type: value,
+    };
     _members[i] = _members[i].copyWith(alerts: alerts);
     _save();
     if (isSynced) {
