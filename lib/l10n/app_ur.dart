@@ -746,4 +746,57 @@ const Map<String, String> urStrings = {
   'circle_role_member': 'ممبر',
   'circle_role_elderly': 'بزرگ',
   'circle_role_active': '{name} — آپ اس سرکل میں {role} ہیں',
+  // v0.6.37: office hours — short day names (Mon..Sun).
+  'day_mon': 'پیر',
+  'day_tue': 'منگل',
+  'day_wed': 'بدھ',
+  'day_thu': 'جمعرات',
+  'day_fri': 'جمعہ',
+  'day_sat': 'ہفتہ',
+  'day_sun': 'اتوار',
+  // v0.6.37: office hours — consent card (worker), banner,
+  // circle screen, create toggle, editor, closed messages.
+  'office_consentTitle': 'دفتری اوقات — آپ کی رضامندی',
+  'office_consentBody':
+      'اس سرکل کا سربراہ آپ کی لوکیشن صرف ان اوقات میں دیکھ سکتا ہے۔ اوقات ختم ہونے کے بعد سرکل مکمل بند ہو جاتا ہے — نہ نگرانی، نہ چیٹ، نہ کال، نہ SOS — جب تک دوبارہ نہ کھلے۔',
+  'office_consentAccept': 'قبول کریں',
+  'office_consentDecline': 'انکار کریں',
+  'office_consentFailed':
+      'آپ کا جواب محفوظ نہ ہو سکا۔ کنکشن چیک کر کے دوبارہ کوشش کریں۔',
+  'office_hoursTitle': 'دفتری اوقات',
+  'office_monitoringTitle': 'نگرانی',
+  'office_sharingOn': 'شیئرنگ آن ہے',
+  'office_closedTitle': 'دفتر بند ہے',
+  'office_opensTodayAt': 'آج دوبارہ {time} بجے کھلے گا',
+  'office_opensTomorrowAt': 'کل دوبارہ {time} بجے کھلے گا',
+  'office_opensAt': 'دوبارہ {time} بجے کھلے گا',
+  'office_waitingConsent':
+      'آپ کی رضامندی کا انتظار ہے — ابھی آپ کی نگرانی نہیں ہو رہی۔',
+  'office_declinedNote': 'آپ نے انکار کر دیا — آپ کی نگرانی نہیں ہو رہی۔',
+  'office_answerNow': 'ابھی جواب دیں',
+  'office_editHours': 'اوقات بدلیں',
+  'office_headAgreed': '{total} میں سے {agreed} ورکرز نے رضامندی دی',
+  'office_saveFailed':
+      'اوقات محفوظ نہ ہو سکے۔ کنکشن چیک کر کے دوبارہ کوشش کریں۔',
+  'office_closedCall':
+      'دفتر بند ہے — اس سرکل میں کالیں بند ہیں جب تک دوبارہ نہ کھلے۔',
+  'office_closedChat':
+      'دفتر بند ہے — اس سرکل میں چیٹ بند ہے جب تک دوبارہ نہ کھلے۔',
+  'office_closedSos':
+      'دفتر بند ہے — اس سرکل میں SOS بند ہے جب تک دوبارہ نہ کھلے۔',
+  'office_sectionTitle': 'دفتری اوقات',
+  'office_myConsent': 'میری رضامندی',
+  'office_statusAccepted': 'قبول شدہ',
+  'office_statusPending': 'زیر التوا',
+  'office_statusDeclined': 'مسترد',
+  'office_noWorkersYet': 'اس سرکل میں ابھی کوئی ورکر نہیں۔',
+  'office_withdrawConsent': 'اپنی رضامندی واپس لیں',
+  'office_createToggle': 'دفتری سرکل',
+  'office_createToggleHint':
+      'سربراہ ورکرز کی نگرانی صرف مقررہ اوقات میں کرے گا۔',
+  'office_startTime': 'شروع',
+  'office_endTime': 'ختم',
+  'office_workingDays': 'کام کے دن',
+  'office_editorNote':
+      'اوقات بدلنے پر ہر ورکر سے دوبارہ رضامندی مانگی جائے گی۔',
 };
