@@ -99,7 +99,26 @@ class AlertHistoryService extends ChangeNotifier {
 
   StreamSubscription<DatabaseEvent>? _sub;
 
+  /// Circle the events listener is attached to (v0.6.34 QA).
+  /// FamilyService notifies on EVERY location / battery update,
+  /// and [_onFamilyChanged] used to re-run [_listenToEvents] on
+  /// each one — cancelling the subscription, CLEARING the loaded
+  /// history and re-downloading all 200 events, so the bell badge
+  /// and the centre flickered to empty and back every minute
+  /// (the same re-subscribe-on-every-notify bug fixed for calls
+  /// in v0.6.34). The listener now moves only when the circle
+  /// (or sync state) actually changes.
+  String? _listeningCircleId;
+  bool _listeningSynced = false;
+
   void _onFamilyChanged() {
+    final circleId = _family.activeCircleId;
+    final synced = _family.isSynced;
+    if (circleId == _listeningCircleId && synced == _listeningSynced) {
+      return;
+    }
+    _listeningCircleId = circleId;
+    _listeningSynced = synced;
     _loadSeen();
     _listenToEvents();
   }
@@ -119,6 +138,11 @@ class AlertHistoryService extends ChangeNotifier {
   }
 
   void _listenToEvents() {
+    // Tracked here (not only in _onFamilyChanged): the
+    // constructor also calls this directly, and the guard must
+    // know that listener already exists.
+    _listeningCircleId = _family.activeCircleId;
+    _listeningSynced = _family.isSynced;
     unawaited(_sub?.cancel());
     _sub = null;
     _events.clear();
@@ -185,6 +209,7 @@ List<CircleEvent> filterAlertsToMembers(
 String alertTypeLabel(String type, {bool isUrdu = false}) {
   if (isUrdu) {
     return switch (type) {
+      'sos' => tr(true, 'sos'),
       'lowBattery' => tr(true, 'svc_alertLowBattery'),
       'phoneOff' => tr(true, 'svc_alertPhoneOff'),
       'internetOff' => tr(true, 'svc_alertInternetOff'),
