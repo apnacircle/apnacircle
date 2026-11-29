@@ -9,6 +9,7 @@ import '../core/join_request.dart';
 import '../l10n/strings.dart';
 import '../models/circle.dart';
 import 'auth_service.dart';
+import '../core/member_phone.dart';
 import 'firebase_config.dart';
 import 'pin_service.dart';
 import 'sync_service.dart';
@@ -27,6 +28,11 @@ import 'sync_service.dart';
 ///   auto-denies a request whose PIN hash does not match the
 ///   circle's real PIN, so the child gets a fast, clear answer
 ///   ("code ghalat tha") without the parent having to look.
+/// * v0.6.34 (global overlay): [watchAdminCircles] live-listens to
+///   EVERY circle this phone parents, and [allPendingRequests]
+///   returns the pending requests across all of them, newest first
+///   — so a request in a non-active circle surfaces too, wherever
+///   the parent is in the app, not just on the Map tab.
 /// * [refreshAllPending] counts pending requests across every
 ///   circle this phone parents, so a request in a non-active
 ///   circle is still visible on Home.
@@ -100,7 +106,17 @@ class JoinRequestService extends ChangeNotifier {
     if (phone.trim().isEmpty) {
       return (null, tr(isUrdu, 'svc_joinEnterPhone'));
     }
-    if (parentPin.length < 4) {
+    // v0.6.34 QA: the phone used to be stored as long as it was
+    // non-empty — "abc" or "123" sailed through, the parent saw
+    // garbage on the request, and SIM-call matching for that
+    // member could never work. Validate the same way every other
+    // phone entry is validated, and store the normalised number.
+    final validated = validateMemberPhone(phone, isUrdu: isUrdu);
+    if (validated.number == null) {
+      return (null, validated.error);
+    }
+    final cleanPhone = validated.number!;
+    if (parentPin.trim().length < 4) {
       return (null, tr(isUrdu, 'svc_joinPinMinDigits'));
     }
     try {
@@ -120,7 +136,7 @@ class JoinRequestService extends ChangeNotifier {
       if (roleSnap.exists && roleSnap.value != null) {
         final (circle, err) = await _sync.joinCircle(
           code,
-          phoneNumber: phone,
+          phoneNumber: cleanPhone,
           role: 'child',
           displayName: name,
           isUrdu: isUrdu,
@@ -135,9 +151,9 @@ class JoinRequestService extends ChangeNotifier {
         circleId: circleId,
         uid: _auth.uid!,
         name: name,
-        phone: phone.trim(),
+        phone: cleanPhone,
         inviteCode: code,
-        pinHashAttempt: PinService.hashPin(parentPin),
+        pinHashAttempt: PinService.hashPin(parentPin.trim()),
         requestedAtMs: DateTime.now().millisecondsSinceEpoch,
         status: JoinRequestStatus.pending,
       );
@@ -224,53 +240,141 @@ class JoinRequestService extends ChangeNotifier {
 
   // --- parent side ---
 
-  final Map<String, JoinRequest> _circleRequests = {};
+  /// Requests per watched circle (v0.6.34: one live subscription
+  /// per admin circle, not just the active one — a request in a
+  /// non-active circle must surface too).
+  final Map<String, Map<String, JoinRequest>> _requestsByCircle = {};
+
+  /// Pending counts per circle, from the live listeners (and the
+  /// one-time [refreshAllPending]) — so a request in a non-active
+  /// circle is still visible on Home.
+  final Map<String, int> _pendingByCircle = {};
+  Map<String, int> get pendingByCircle => Map.unmodifiable(_pendingByCircle);
+
+  final Map<String, StreamSubscription<DatabaseEvent>> _circleSubs = {};
+
+  /// The "active" circle whose requests [pendingRequests] returns
+  /// (the Map tab card reads this).
+  String? _watchingCircleId;
+
+  /// Parent PIN hash used to auto-deny wrong-code requests the
+  /// moment they arrive (v0.6.34, set by [watchAdminCircles]).
+  String? _verifyPinHash;
 
   /// Pending requests in the watched (active) circle, newest first.
-  List<JoinRequest> get pendingRequests {
-    final list = _circleRequests.values
+  List<JoinRequest> get pendingRequests =>
+      List.unmodifiable(_pendingInCircle(_watchingCircleId));
+
+  /// Pending requests across EVERY watched admin circle, newest
+  /// first (v0.6.34 global overlay). The active circle's list
+  /// ([pendingRequests]) is a subset of this.
+  List<JoinRequest> get allPendingRequests {
+    final list = _requestsByCircle.values
+        .expand((m) => m.values)
         .where((r) => r.status == JoinRequestStatus.pending)
         .toList();
     list.sort((a, b) => b.requestedAtMs.compareTo(a.requestedAtMs));
     return List.unmodifiable(list);
   }
 
-  /// Pending counts per circle, from [refreshAllPending] — so a
-  /// request in a non-active circle is still visible on Home.
-  final Map<String, int> _pendingByCircle = {};
-  Map<String, int> get pendingByCircle => Map.unmodifiable(_pendingByCircle);
-
-  StreamSubscription<DatabaseEvent>? _circleSub;
-  String? _watchingCircleId;
+  List<JoinRequest> _pendingInCircle(String? circleId) {
+    final map = circleId == null ? null : _requestsByCircle[circleId];
+    if (map == null) return const [];
+    final list = map.values
+        .where((r) => r.status == JoinRequestStatus.pending)
+        .toList();
+    list.sort((a, b) => b.requestedAtMs.compareTo(a.requestedAtMs));
+    return list;
+  }
 
   /// Live-listen to one circle's requests (parent, active circle).
   /// Idempotent per circle — a second call for the same circle is
-  /// a no-op, a switch re-subscribes.
+  /// a no-op, a switch re-subscribes. The subscription stays live
+  /// when the active circle changes (v0.6.34: the global overlay
+  /// watches every admin circle at once), so a request in the old
+  /// circle keeps surfacing.
   void watchCircleRequests(String circleId) {
-    if (_watchingCircleId == circleId) return;
-    _circleSub?.cancel();
+    if (_watchingCircleId == circleId &&
+        _circleSubs.containsKey(circleId)) {
+      return;
+    }
     _watchingCircleId = circleId;
-    _circleRequests.clear();
+    _subscribeCircle(circleId);
+  }
+
+  /// Live-watch EVERY circle this phone parents (v0.6.34, global
+  /// overlay): a request in a non-active circle must surface too.
+  /// Idempotent — subscribes only to circles not already watched
+  /// and drops subscriptions for circles that are no longer admin
+  /// (except the active circle, which Home keeps watching).
+  /// [pinHash] is remembered so wrong-code requests are auto-denied
+  /// the moment they arrive, in every watched circle. Never
+  /// notifies by itself — data arrives through the listeners — so
+  /// calling it from a widget's didChangeDependencies cannot loop.
+  void watchAdminCircles(
+    List<CircleInfo> adminCircles, {
+    String? pinHash,
+  }) {
+    _verifyPinHash = pinHash;
+    final ids = adminCircles.map((c) => c.id).toSet();
+    for (final id in _circleSubs.keys.toList()) {
+      if (!ids.contains(id) && id != _watchingCircleId) {
+        _circleSubs.remove(id)?.cancel();
+        _requestsByCircle.remove(id);
+        _pendingByCircle.remove(id);
+      }
+    }
+    for (final c in adminCircles) {
+      _subscribeCircle(c.id);
+    }
+    // A PIN hash that only arrived now (recovered after the first
+    // watch) — re-check what is already pending so a wrong code is
+    // still denied fast instead of waiting for the next event.
+    if (pinHash != null) {
+      for (final c in adminCircles) {
+        unawaited(_verifyCircleRequests(c.id, pinHash));
+      }
+    }
+  }
+
+  void _subscribeCircle(String circleId) {
+    if (_circleSubs.containsKey(circleId)) return;
     if (!isAvailable) return;
-    _circleSub = _root
+    _circleSubs[circleId] = _root
         .child(FirebaseConfig.joinRequestsPath(circleId))
         .onValue
         .listen((event) {
-      _circleRequests.clear();
-      final raw = event.snapshot.value;
-      if (raw is Map) {
-        for (final entry in raw.entries) {
-          final req = JoinRequest.fromMap(
-            circleId,
-            entry.key.toString(),
-            entry.value,
-          );
-          if (req != null) _circleRequests[req.uid] = req;
-        }
-      }
-      _pendingByCircle[circleId] = pendingRequests.length;
-      notifyListeners();
+      _onCircleRequests(circleId, event.snapshot.value);
     });
+  }
+
+  void _onCircleRequests(String circleId, Object? raw) {
+    final map = <String, JoinRequest>{};
+    if (raw is Map) {
+      for (final entry in raw.entries) {
+        final req = JoinRequest.fromMap(
+          circleId,
+          entry.key.toString(),
+          entry.value,
+        );
+        if (req != null) map[req.uid] = req;
+      }
+    }
+    _requestsByCircle[circleId] = map;
+    _pendingByCircle[circleId] = map.values
+        .where((r) => r.status == JoinRequestStatus.pending)
+        .length;
+    notifyListeners();
+    // v0.6.34: a wrong-code request is auto-denied the moment it
+    // arrives, in every watched circle — the child gets a fast
+    // "code ghalat tha" without the parent having to look. (Before,
+    // the check only ran when Home re-ran its subscription, so a
+    // request that arrived while Home was already open sat pending
+    // until the next rebuild.)
+    final pinHash = _verifyPinHash;
+    if (pinHash != null) {
+      unawaited(_verifyCircleRequests(circleId, pinHash));
+    }
   }
 
   /// One-time pending counts across every circle this phone
@@ -320,8 +424,15 @@ class JoinRequestService extends ChangeNotifier {
     String? pinHash,
   ) async {
     if (pinHash == null || !isAvailable) return;
-    for (final req in pendingRequests) {
-      if (req.circleId != circleId) continue;
+    await _verifyCircleRequests(circleId, pinHash);
+  }
+
+  Future<void> _verifyCircleRequests(
+    String circleId,
+    String pinHash,
+  ) async {
+    if (!isAvailable) return;
+    for (final req in _pendingInCircle(circleId)) {
       if (!pinMatches(req, pinHash)) {
         await deny(circleId, req.uid, reason: JoinDenyReason.wrongCode);
       }
@@ -362,7 +473,10 @@ class JoinRequestService extends ChangeNotifier {
   @override
   void dispose() {
     _mySub?.cancel();
-    _circleSub?.cancel();
+    for (final sub in _circleSubs.values) {
+      sub.cancel();
+    }
+    _circleSubs.clear();
     super.dispose();
   }
 }
