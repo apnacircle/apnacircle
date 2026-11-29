@@ -7,13 +7,23 @@ import '../core/voice_message.dart';
 import '../l10n/strings.dart';
 
 /// Voice-message recording (v0.6.29) — WhatsApp-style hold to
-/// record, release to send.
+/// record, release to review, then send (v0.6.34).
 ///
 /// One [AudioRecorder] per recording (created on start, stopped on
 /// stop/cancel), so there is no long-lived native recorder to
 /// dispose. Every failure returns a plain-words error string
 /// instead of throwing — the UI shows it in a SnackBar, and a
 /// widget test (no mic plugin) hits the same path.
+///
+/// v0.6.34: release does NOT auto-send any more. The old flow
+/// (release → upload straight to Firebase Storage) had no Send
+/// button anywhere and no retry: when the upload failed — it
+/// does fail today, Storage has no file host yet — the recording
+/// was silently abandoned and the chat went back to idle, so the
+/// user saw "recorded fine, no send option, only cancel". Now
+/// release lands in a review state ([VoiceSendFlow.review]) with
+/// an explicit Send button, and a failed upload returns to
+/// review with the recording kept, so Send can be retried.
 ///
 /// The microphone permission is requested by the recorder itself
 /// ([AudioRecorder.hasPermission]); RECORD_AUDIO is already in
@@ -106,5 +116,113 @@ class VoiceMessageService {
         if (await file.exists()) await file.delete();
       } catch (_) {}
     }
+  }
+}
+
+/// Voice-send flow (v0.6.34) — the pure state machine behind the
+/// chat voice UI, so the recording → review → send-or-cancel
+/// transitions are testable without a mic or a widget.
+///
+/// States:
+/// * [VoiceSendState.idle] — nothing recording, nothing pending.
+/// * [VoiceSendState.recording] — mic held, timer running. Only
+///   Cancel is offered here; Send appears after release.
+/// * [VoiceSendState.review] — recording stopped, file kept.
+///   Send AND Cancel are both offered; the note can be played
+///   back before sending.
+/// * [VoiceSendState.sending] — upload in flight. Cancel is NOT
+///   offered (the upload must finish first); on failure the flow
+///   returns to [VoiceSendState.review] with the recording kept,
+///   so Send can be retried instead of the note being lost.
+///
+/// Every method returns false when the transition is not allowed
+/// from the current state, and leaves the state unchanged.
+enum VoiceSendState { idle, recording, review, sending }
+
+class VoiceSendFlow {
+  VoiceSendState _state = VoiceSendState.idle;
+  int _pendingSeconds = 0;
+
+  VoiceSendState get state => _state;
+
+  /// Length (seconds) of the recording waiting in review, or 0.
+  int get pendingSeconds => _pendingSeconds;
+
+  bool get isRecording => _state == VoiceSendState.recording;
+
+  /// True while a finished recording waits for Send / Cancel.
+  bool get hasPendingSend => _state == VoiceSendState.review;
+
+  bool get isSending => _state == VoiceSendState.sending;
+
+  /// Send is only offered in review — never while recording
+  /// (nothing finished to send) or while an upload is in flight.
+  bool get canSend => _state == VoiceSendState.review;
+
+  /// Cancel is offered while recording and in review, but not
+  /// while an upload is in flight.
+  bool get canCancel =>
+      _state == VoiceSendState.recording || _state == VoiceSendState.review;
+
+  /// Mic held down: idle → recording. Refused from any other
+  /// state (a pending review must be sent or cancelled first).
+  bool startRecording() {
+    if (_state != VoiceSendState.idle) return false;
+    _state = VoiceSendState.recording;
+    _pendingSeconds = 0;
+    return true;
+  }
+
+  /// Mic released: recording → review (or back to idle when the
+  /// stop failed or the recording was too short to keep — in
+  /// both cases there is nothing to send, so no review state).
+  bool finishRecording({
+    required bool stoppedOk,
+    required bool tooShort,
+    required int seconds,
+  }) {
+    if (_state != VoiceSendState.recording) return false;
+    if (!stoppedOk || tooShort) {
+      _state = VoiceSendState.idle;
+      _pendingSeconds = 0;
+      return false;
+    }
+    _state = VoiceSendState.review;
+    _pendingSeconds = seconds;
+    return true;
+  }
+
+  /// Cancel (recording banner, or review banner): back to idle,
+  /// recording discarded. Refused while sending.
+  bool cancel() {
+    if (!canCancel) return false;
+    _state = VoiceSendState.idle;
+    _pendingSeconds = 0;
+    return true;
+  }
+
+  /// Send tapped in review: review → sending.
+  bool beginSend() {
+    if (_state != VoiceSendState.review) return false;
+    _state = VoiceSendState.sending;
+    return true;
+  }
+
+  /// Upload + chat message both succeeded: back to idle.
+  bool sendSucceeded() {
+    if (_state != VoiceSendState.sending) return false;
+    _state = VoiceSendState.idle;
+    _pendingSeconds = 0;
+    return true;
+  }
+
+  /// Upload failed: sending → review, recording KEPT so the
+  /// user can tap Send again instead of re-recording. This is
+  /// the v0.6.34 fix for fault #7 — the old flow dropped the
+  /// recording here and left the user with no send option.
+  bool sendFailed() {
+    if (_state != VoiceSendState.sending) return false;
+    _state = VoiceSendState.review;
+    return true;
   }
 }
