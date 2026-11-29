@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/avatar_letter.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
 import '../core/viewer_position.dart';
@@ -52,7 +53,7 @@ class CallOverlayScreen extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 40,
-              child: Text(caller.name[0], style: const TextStyle(fontSize: 32)),
+              child: Text(avatarLetter(caller.name), style: const TextStyle(fontSize: 32)),
             ),
             const SizedBox(height: 16),
             Text(caller.name, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
@@ -67,8 +68,17 @@ class CallOverlayScreen extends StatelessWidget {
             Text(
               caller.isOnline
                   ? t('scr_callOverlayLive')
-                  : tf('scr_callOverlayLastLocation',
-                      {'time': caller.lastSeen.toString()}),
+                  // v0.6.34 QA: this printed the raw DateTime
+                  // ("2026-11-29 13:20:00.000") — and when the
+                  // caller had never shared a location it printed
+                  // the literal word "null". HH:MM, or the
+                  // unknown-location text when there is no time.
+                  : caller.lastSeen == null
+                      ? t('scr_callOverlayLocationUnknown')
+                      : tf('scr_callOverlayLastLocation', {
+                          'time':
+                              '${caller.lastSeen!.hour.toString().padLeft(2, '0')}:${caller.lastSeen!.minute.toString().padLeft(2, '0')}',
+                        }),
               style: const TextStyle(fontSize: 15),
             ),
             const Spacer(),
