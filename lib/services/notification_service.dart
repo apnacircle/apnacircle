@@ -8,6 +8,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart'
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/alert_notification.dart';
+import '../core/alert_sound.dart';
 import '../core/call_notification.dart';
 import '../core/chat_notification.dart';
 import '../l10n/strings.dart';
@@ -294,9 +295,19 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 /// alerts). A user can still mute the channel or turn on Do Not
 /// Disturb — Android lets them, no app can prevent it.
 class NotificationService extends ChangeNotifier {
-  NotificationService(this._sync);
+  NotificationService(this._sync, {AlertSoundPlayer? alertSound})
+      : _alertSound = alertSound ?? AlertSoundPlayer();
 
   final SyncService _sync;
+
+  /// v0.6.34: the in-app SOS/alert bell (4 s, full volume). The
+  /// notification-channel siren alone was not heard while the app
+  /// was open — this player rings on top of it. Injected in tests
+  /// so the trigger can be verified without a speaker.
+  final AlertSoundPlayer _alertSound;
+
+  /// Visible for tests: true while the alert bell is ringing.
+  bool get isAlertBellRinging => _alertSound.isRinging;
 
   final _messagesController = StreamController<RemoteMessage>.broadcast();
 
@@ -398,8 +409,16 @@ class NotificationService extends ChangeNotifier {
         _messagesController.add(message);
       });
       FirebaseMessaging.onMessageOpenedApp.listen((message) {
-        _pendingTapPayload = AlertNotifications.tapPayload;
-        _tapController.add(AlertNotifications.tapPayload);
+        // v0.6.34 QA: this always opened the Alerts tab — even
+        // for a CHAT push, so tapping a "new message"
+        // notification showed alerts instead of the chat. Route
+        // by the payload type (chat pushes carry type 'chat',
+        // same as the onMessage branch above).
+        final payload = message.data['type'] == 'chat'
+            ? ChatNotifications.tapPayload
+            : AlertNotifications.tapPayload;
+        _pendingTapPayload = payload;
+        _tapController.add(payload);
         _messagesController.add(message);
       });
     } catch (e) {
@@ -448,10 +467,20 @@ class NotificationService extends ChangeNotifier {
   /// Shows [alert] unless the same alert rang in the last 60 s
   /// (FCM + RTDB deliver the same event twice). Returns false
   /// when suppressed or when local notifications are not ready.
+  ///
+  /// v0.6.34: the in-app bell rings here — this is the single
+  /// choke point for both delivery paths (foreground FCM and the
+  /// live RTDB event listener), so the bell rings once per alert
+  /// under the same 60-second dedupe, and it rings even if the
+  /// local-notification plugin failed to initialise. Chat messages
+  /// never come through here, so they never ring the bell.
   Future<bool> showAlert(AlertNotification alert) async {
     await _ensureLocalNotifications();
-    if (!_localReady) return false;
     if (!_dedupe.shouldShow(alert.dedupeKey)) return false;
+    if (AlertSound.shouldRingFor(alert.type)) {
+      unawaited(_alertSound.ring());
+    }
+    if (!_localReady) return false;
     return _postAlertNotification(_local, alert: alert);
   }
 
@@ -537,6 +566,7 @@ class NotificationService extends ChangeNotifier {
 
   @override
   void dispose() {
+    unawaited(_alertSound.dispose());
     _messagesController.close();
     _tapController.close();
     super.dispose();
