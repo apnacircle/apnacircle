@@ -156,6 +156,10 @@ class JoinRequestService extends ChangeNotifier {
         pinHashAttempt: PinService.hashPin(parentPin.trim()),
         requestedAtMs: DateTime.now().millisecondsSinceEpoch,
         status: JoinRequestStatus.pending,
+        // v0.6.35: the proposed role — request-path joiners are
+        // children by onboarding definition. The parent sees this
+        // on the Allow card and may change it before allowing.
+        role: 'child',
       );
       await _root
           .child(FirebaseConfig.joinRequestPath(circleId, _auth.uid!))
@@ -439,18 +443,36 @@ class JoinRequestService extends ChangeNotifier {
     }
   }
 
-  Future<bool> approve(String circleId, String uid) async {
+  /// Approve (v0.6.35): the parent ALSO chooses the role the
+  /// joiner gets — [role] is written onto the request node as
+  /// `approvedRole`, and the child's phone joins with THAT role
+  /// (see _joinAfterApproval in join_request_screen.dart). The
+  /// joiner's proposal never decides the role. Anything but
+  /// 'member' / 'elderly' becomes 'child'. No rules change was
+  /// needed: the parent may already update the request node, and
+  /// the role is applied by the child's own join (the parent can
+  /// NOT write the child's member node or users/{uid}/circles
+  /// entry — both are self-write only under rules v7).
+  Future<bool> approve(String circleId, String uid, {String role = 'child'}) async {
     if (!isAvailable) return false;
     try {
-      await _root.child(FirebaseConfig.joinRequestPath(circleId, uid)).update({
-        'status': JoinRequestStatus.approved.name,
-        'decidedAtMs': DateTime.now().millisecondsSinceEpoch,
-      });
+      await _root
+          .child(FirebaseConfig.joinRequestPath(circleId, uid))
+          .update(approveUpdate(role));
       return true;
     } catch (_) {
       return false;
     }
   }
+
+  /// The update approve() writes (pure — tested): status +
+  /// parent-chosen role. The child's phone applies `approvedRole`
+  /// when it joins (member node + users/{uid}/circles entry).
+  static Map<String, Object> approveUpdate(String role) => {
+        'status': JoinRequestStatus.approved.name,
+        'approvedRole': normalizeJoinRole(role),
+        'decidedAtMs': DateTime.now().millisecondsSinceEpoch,
+      };
 
   Future<bool> deny(
     String circleId,
@@ -459,16 +481,22 @@ class JoinRequestService extends ChangeNotifier {
   }) async {
     if (!isAvailable) return false;
     try {
-      await _root.child(FirebaseConfig.joinRequestPath(circleId, uid)).update({
-        'status': JoinRequestStatus.denied.name,
-        'reason': reason,
-        'decidedAtMs': DateTime.now().millisecondsSinceEpoch,
-      });
+      await _root
+          .child(FirebaseConfig.joinRequestPath(circleId, uid))
+          .update(denyUpdate(reason));
       return true;
     } catch (_) {
       return false;
     }
   }
+
+  /// The update deny() writes (pure — tested). Unchanged by
+  /// v0.6.35: a denial carries NO role — there is nothing to apply.
+  static Map<String, Object> denyUpdate(String reason) => {
+        'status': JoinRequestStatus.denied.name,
+        'reason': reason,
+        'decidedAtMs': DateTime.now().millisecondsSinceEpoch,
+      };
 
   @override
   void dispose() {
