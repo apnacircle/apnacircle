@@ -41,6 +41,10 @@ class LockedApp {
   final String name;
   final String packageName;
   final bool isCustom;
+
+  /// v0.6.33: apps are UNLOCKED by default — the parent locks only
+  /// the ones they choose. Before v0.6.33 this defaulted to true,
+  /// so every preset showed as locked for a fresh child.
   final bool locked;
 
   /// Which mode this app uses. Defaults to always-locked.
@@ -53,7 +57,7 @@ class LockedApp {
     required this.name,
     required this.packageName,
     this.isCustom = false,
-    this.locked = true,
+    this.locked = false,
     this.mode = LockMode.always,
     this.window,
   });
@@ -105,7 +109,7 @@ class LockedApp {
         name: json['name'] as String,
         packageName: json['package'] as String,
         isCustom: json['custom'] as bool? ?? false,
-        locked: json['locked'] as bool? ?? true,
+        locked: json['locked'] as bool? ?? false,
         mode: LockMode.values.firstWhere(
           (m) => m.name == (json['mode'] as String? ?? 'always'),
           orElse: () => LockMode.always,
@@ -133,21 +137,30 @@ class LockSettings {
   /// Alert the parent when this member's internet is turned off.
   final bool internetAlert;
 
+  /// v0.6.33: true ONLY when [fromJson] migrated a legacy stored
+  /// list (see below). Never serialized — [toJson] never writes
+  /// it, so it is purely a signal to the caller (the Locks screen
+  /// publishes the corrected list when this is true).
+  final bool wasMigrated;
+
   const LockSettings({
     this.apps = const [],
     this.locationLocked = true,
     this.internetAlert = true,
+    this.wasMigrated = false,
   });
 
   LockSettings copyWith({
     List<LockedApp>? apps,
     bool? locationLocked,
     bool? internetAlert,
+    bool? wasMigrated,
   }) =>
       LockSettings(
         apps: apps ?? this.apps,
         locationLocked: locationLocked ?? this.locationLocked,
         internetAlert: internetAlert ?? this.internetAlert,
+        wasMigrated: wasMigrated ?? this.wasMigrated,
       );
 
   Map<String, dynamic> toJson() => {
@@ -171,10 +184,29 @@ class LockSettings {
         }
       }
     }
+    // v0.6.33 LEGACY MIGRATION: before v0.6.33 every preset was
+    // stored locked=true, so a fresh child showed all 8 presets
+    // locked. If the stored list is EXACTLY the 8 presets (same
+    // package names, no custom entries) with ALL locked=true, it
+    // is the old default — return them all unlocked. Anything
+    // else is a deliberate choice and stays exactly as stored:
+    // a single deliberately locked app, any custom app, or a
+    // partially-locked preset list is never touched.
+    var wasMigrated = false;
+    var migratedApps = apps;
+    final presetPackages =
+        AppLockService.presets.map((a) => a.packageName).toSet();
+    if (apps.length == presetPackages.length &&
+        apps.every((a) => !a.isCustom && a.locked) &&
+        apps.map((a) => a.packageName).toSet().containsAll(presetPackages)) {
+      wasMigrated = true;
+      migratedApps = apps.map((a) => a.copyWith(locked: false)).toList();
+    }
     return LockSettings(
-      apps: apps,
+      apps: migratedApps,
       locationLocked: json['locationLocked'] as bool? ?? true,
       internetAlert: json['internetAlert'] as bool? ?? true,
+      wasMigrated: wasMigrated,
     );
   }
 }
@@ -184,8 +216,11 @@ class AppLockService {
       MethodChannel(AppConstants.appLockChannel);
 
   /// Preset list — the parent can lock/unlock any of these, and add more.
-  /// PUBG is the company example: time-locked Mon–Fri 08:00–14:00,
-  /// set once, repeats every working day.
+  /// v0.6.33: presets are UNLOCKED by default — the parent locks
+  /// only the ones they choose. PUBG is the company example:
+  /// time-locked Mon–Fri 08:00–14:00, set once, repeats every
+  /// working day (its mode + window stay, only locked is false
+  /// until the parent turns it on).
   /// v0.6.8: Play Store + WhatsApp Business added — both were
   /// reported NOT locking on 24 Nov 2026 because they were not in
   /// this list, so they could only be added by name, and the name
@@ -287,6 +322,9 @@ class AppLockService {
   /// v0.6.8: a known short form resolves IMMEDIATELY to the real
   /// package here, so it locks without waiting for the child's
   /// phone to resolve it.
+  /// v0.6.33: the "Add & Lock" button is a DELIBERATE lock of the
+  /// app just added, so customApp is explicitly locked=true even
+  /// though the LockedApp default is now unlocked.
   static LockedApp customApp(String name) {
     final trimmed = name.trim();
     return LockedApp(
@@ -294,6 +332,7 @@ class AppLockService {
       packageName:
           knownPackageForName(trimmed) ?? 'custom:${trimmed.toLowerCase()}',
       isCustom: true,
+      locked: true,
     );
   }
 
