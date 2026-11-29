@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:provider/provider.dart';
 
+import '../core/avatar_letter.dart';
 import '../core/call_signaling.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
@@ -76,7 +77,19 @@ class _CallScreenState extends State<CallScreen> {
       }
     }
     for (final e in streams.entries) {
-      if (_remoteRenderers.containsKey(e.key)) continue;
+      final existing = _remoteRenderers[e.key];
+      if (existing != null) {
+        // v0.6.34 (#2): onTrack can fire again for the same peer
+        // with a NEW stream object (re-answer / renegotiation);
+        // the old code skipped it and the renderer kept showing
+        // the dead stream. Re-attach when the stream changed —
+        // setting srcObject notifies the RTCVideoView itself, so
+        // no setState is needed (and none is allowed mid-build).
+        if (existing.srcObject != e.value) {
+          existing.srcObject = e.value;
+        }
+        continue;
+      }
       final renderer = RTCVideoRenderer();
       _remoteRenderers[e.key] = renderer;
       unawaited(
@@ -161,13 +174,13 @@ class _CallScreenState extends State<CallScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _roundButton(
+                _callRoundButton(
                   icon: Icons.call_end,
                   color: Colors.red,
                   label: t('scr_callDecline'),
                   onTap: () => unawaited(calls.declineCall()),
                 ),
-                _roundButton(
+                _callRoundButton(
                   icon: isVideo ? Icons.videocam : Icons.call,
                   color: Colors.green,
                   label: t('scr_callAccept'),
@@ -195,47 +208,19 @@ class _CallScreenState extends State<CallScreen> {
     String Function(String, [Map<String, Object>]) tf,
   ) {
     final call = calls.activeCall!;
-    final others = call.othersThan(calls.incomingCall?.from ?? '');
-    final names = others.map(calls.nameFor).join(', ');
+    // v0.6.34 (#4b): the title shows ONLY the people I am calling.
+    // The old code excluded `incomingCall?.from ?? ''` — null on
+    // the caller's side — so nobody was excluded and the title read
+    // "Sidra, Mujahid" on Mujahid's own phone.
+    final myUid = calls.myUid ?? '';
+    final names = outgoingTitleUids(call, myUid).map(calls.nameFor).join(', ');
     final isVideo = call.type == CallType.video;
-    return Scaffold(
-      backgroundColor: Colors.black87,
-      body: SafeArea(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircleAvatar(
-              radius: 48,
-              child: Text(
-                names.isEmpty ? '?' : names[0],
-                style: const TextStyle(fontSize: 40),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              names,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              isVideo ? t('scr_callCallingVideo') : t('scr_callCallingAudio'),
-              style: const TextStyle(color: Colors.white70, fontSize: 16),
-            ),
-            const SizedBox(height: 48),
-            _roundButton(
-              icon: Icons.call_end,
-              color: Colors.red,
-              label: t('cancel'),
-              onTap: () => unawaited(calls.endCall()),
-            ),
-          ],
-        ),
-      ),
+    return OutgoingCallView(
+      names: names,
+      statusText:
+          isVideo ? t('scr_callCallingVideo') : t('scr_callCallingAudio'),
+      cancelLabel: t('cancel'),
+      onCancel: () => unawaited(calls.endCall()),
     );
   }
 
@@ -353,7 +338,7 @@ class _CallScreenState extends State<CallScreen> {
         for (final uid in allUids)
           ListTile(
             leading: CircleAvatar(
-              child: Text(calls.nameFor(uid)[0]),
+              child: Text(avatarLetter(calls.nameFor(uid))),
             ),
             title: Text(
               calls.nameFor(uid),
@@ -389,33 +374,33 @@ class _CallScreenState extends State<CallScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          _roundButton(
+          _callRoundButton(
             icon: calls.isMuted ? Icons.mic_off : Icons.mic,
             color: calls.isMuted ? Colors.orange : Colors.white24,
             label: calls.isMuted ? t('scr_callUnmute') : t('scr_callMute'),
             onTap: calls.toggleMute,
           ),
-          _roundButton(
+          _callRoundButton(
             icon: calls.isSpeakerOn ? Icons.volume_up : Icons.volume_down,
             color: calls.isSpeakerOn ? Colors.orange : Colors.white24,
             label: t('scr_callSpeaker'),
             onTap: () => unawaited(calls.toggleSpeaker()),
           ),
           if (isVideo) ...[
-            _roundButton(
+            _callRoundButton(
               icon: calls.isCameraOff ? Icons.videocam_off : Icons.videocam,
               color: calls.isCameraOff ? Colors.orange : Colors.white24,
               label: t('scr_callCamera'),
               onTap: calls.toggleCamera,
             ),
-            _roundButton(
+            _callRoundButton(
               icon: Icons.cameraswitch,
               color: Colors.white24,
               label: t('scr_callFlip'),
               onTap: () => unawaited(calls.switchCamera()),
             ),
           ],
-          _roundButton(
+          _callRoundButton(
             icon: Icons.call_end,
             color: Colors.red,
             label: t('scr_callEnd'),
@@ -426,34 +411,118 @@ class _CallScreenState extends State<CallScreen> {
     );
   }
 
-  Widget _roundButton({
-    required IconData icon,
-    required Color color,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: CircleAvatar(
-            radius: 28,
-            backgroundColor: color,
-            child: Icon(icon, color: Colors.white),
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(label, style: const TextStyle(color: Colors.white70)),
-      ],
-    );
-  }
-
   static String _formatDuration(Duration d) {
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
     final h = d.inHours;
     return h > 0 ? '$h:$m:$s' : '$m:$s';
   }
+}
+
+/// The outgoing (dialing) call screen (v0.6.34, fault #4) — the
+/// caller-side view ONLY. It is a separate widget (not a method on
+/// _CallScreenState) so the layout is widget-testable: the
+/// screenshot showed the avatar, name, "Calling..." line and
+/// Cancel button all stuck on the LEFT of the screen, so the
+/// centering here is structural, not left to an implicit default:
+/// a [Center] wraps a shrink-wrapped [Column] whose
+/// crossAxisAlignment is center and whose texts are center-aligned
+/// too. Any one of those three alone should center it; all three
+/// together make it impossible to render left again.
+class OutgoingCallView extends StatelessWidget {
+  const OutgoingCallView({
+    super.key,
+    required this.names,
+    required this.statusText,
+    required this.cancelLabel,
+    required this.onCancel,
+  });
+
+  /// The people being called — remote names only, never my own
+  /// (the caller builds this with outgoingTitleUids).
+  final String names;
+
+  /// "Calling... (audio)" / "Calling... (video)", already
+  /// localized by the caller.
+  final String statusText;
+
+  /// Localized "Cancel".
+  final String cancelLabel;
+
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black87,
+      body: SafeArea(
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              CircleAvatar(
+                radius: 48,
+                child: Text(
+                  names.isEmpty ? '?' : names[0],
+                  style: const TextStyle(fontSize: 40),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                names,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                statusText,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 16),
+              ),
+              const SizedBox(height: 48),
+              _callRoundButton(
+                icon: Icons.call_end,
+                color: Colors.red,
+                label: cancelLabel,
+                onTap: onCancel,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Round call button (icon + label), shared by the incoming,
+/// outgoing and in-call views. Top-level (was a method on
+/// _CallScreenState) so OutgoingCallView can use it.
+Widget _callRoundButton({
+  required IconData icon,
+  required Color color,
+  required String label,
+  required VoidCallback onTap,
+}) {
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: CircleAvatar(
+          radius: 28,
+          backgroundColor: color,
+          child: Icon(icon, color: Colors.white),
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(label, style: const TextStyle(color: Colors.white70)),
+    ],
+  );
 }
