@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/escape_gate.dart';
 import '../core/language_service.dart';
@@ -76,9 +77,13 @@ class _CircleScreenState extends State<CircleScreen> {
     await sync.refreshMyCircles();
     // Parent PIN recovery: for every circle where I am the parent,
     // adopt its stored PIN hash if this phone has no PIN yet.
+    // v0.6.34 QA: this used to `break` on the first NON-parent
+    // circle, so when the parent circle was not first in the list
+    // the PIN was never recovered.
     var restoredPin = false;
     for (final c in sync.myCircles) {
-      if (c.role != 'parent' || pin.hasPin) break;
+      if (pin.hasPin) break;
+      if (c.role != 'parent') continue;
       final hash = await sync.fetchPinHash(c.id);
       if (hash != null) {
         await pin.adoptHash(hash);
@@ -283,11 +288,33 @@ class _CircleScreenState extends State<CircleScreen> {
       ),
     );
     if (confirm != true || !mounted) return;
-    final err = await context.read<AuthService>().deleteAccount();
+    // v0.6.34 QA: this path used to delete only the Auth account
+    // and leave the RTDB member nodes + profile behind (the
+    // Settings delete path removes them first — see
+    // SettingsScreen._deleteAccount). Same order here: RTDB data
+    // first, then the Auth account, then clear local data except
+    // the per-device trial cache.
+    final sync = context.read<SyncService>();
+    final auth = context.read<AuthService>();
+    if (sync.isAvailable) await sync.deleteMyAccountData();
+    final err = await auth.deleteAccount();
     if (!mounted) return;
     if (err != null) {
       setState(() => _error = err);
     } else {
+      final prefs = await SharedPreferences.getInstance();
+      final trialCache = <String, String>{};
+      for (final key in prefs.getKeys()) {
+        if (key.startsWith('trial_state_v1')) {
+          final value = prefs.getString(key);
+          if (value != null) trialCache[key] = value;
+        }
+      }
+      await prefs.clear();
+      for (final e in trialCache.entries) {
+        await prefs.setString(e.key, e.value);
+      }
+      if (!mounted) return;
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const AuthScreen()),
