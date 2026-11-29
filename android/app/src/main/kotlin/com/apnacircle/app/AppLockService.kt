@@ -41,6 +41,20 @@ import java.util.Calendar
  *    shows whether it is ON and opens those settings. Nothing in
  *    the app can enable it silently — that is an Android rule.
  *
+ * v0.6.34 PARITY FIX (29 Nov 2026): time-mode rules must mirror
+ * Dart exactly (LockedApp.isLockedAt / TimeWindow.isActiveAt).
+ * Before this fix a time-mode rule with NO window (mode "time",
+ * window null — possible from a stale server node, since Dart
+ * fromJson allows it) was treated here as locked 24/7: start=0,
+ * end=0 reads as an overnight window, and mins >= 0 is always
+ * true. Dart treats the same entry as NEVER locked
+ * (window?.isActiveAt(now) ?? false). Same for a window with an
+ * EMPTY days list: Dart never activates it, this code defaulted
+ * empty days to all 7 days. Both directions are now identical:
+ * no window = inactive, empty days = inactive, missing "days"
+ * key = all days (Dart fromJson's default). The schedule is the
+ * single source of truth — see Rule.hasWindow below.
+ *
  * HONEST LIMITS (keep these in the README too):
  * - The child can turn this service OFF in Settings → Accessibility
  *   (Android lets the user do that; no app can prevent it). Device
@@ -76,6 +90,15 @@ class AppLockService : AccessibilityService() {
         val start: Int,
         val end: Int,
         val days: Set<Int>,
+        /**
+         * v0.6.34: false when the schedule entry has no "window"
+         * object at all. Dart treats a time-mode app with no
+         * window as NEVER locked — a Rule must do the same (see
+         * isRuleActive), instead of falling through to start=0 /
+         * end=0, which reads as an overnight window that is
+         * active all day.
+         */
+        val hasWindow: Boolean,
     )
 
     private var rules: List<Rule> = emptyList()
@@ -103,9 +126,20 @@ class AppLockService : AccessibilityService() {
         for (i in 0 until arr.length()) {
             val obj = arr.getJSONObject(i)
             val window = if (obj.isNull("window")) null else obj.getJSONObject("window")
-            val days = mutableSetOf<Int>()
-            window?.optJSONArray("days")?.let { d ->
-                for (j in 0 until d.length()) days.add(d.getInt(j))
+            // v0.6.34: mirror Dart TimeWindow.fromJson exactly.
+            // "days" key ABSENT -> all 7 days (Dart's default).
+            // "days" present but EMPTY -> empty set (Dart never
+            // activates an empty-days window). The old code
+            // defaulted empty days to all days, so an empty-days
+            // window locked the app every day here while Dart
+            // showed it as open.
+            val daysArr = window?.optJSONArray("days")
+            val days: Set<Int> = if (daysArr == null) {
+                (1..7).toSet()
+            } else {
+                val s = mutableSetOf<Int>()
+                for (j in 0 until daysArr.length()) s.add(daysArr.getInt(j))
+                s
             }
             parsed.add(
                 Rule(
@@ -114,7 +148,8 @@ class AppLockService : AccessibilityService() {
                     mode = obj.optString("mode", "always"),
                     start = window?.optInt("start", 0) ?: 0,
                     end = window?.optInt("end", 0) ?: 0,
-                    days = days.ifEmpty { (1..7).toSet() },
+                    days = days,
+                    hasWindow = window != null,
                 )
             )
         }
@@ -146,6 +181,12 @@ class AppLockService : AccessibilityService() {
     private fun isRuleActive(rule: Rule, now: Calendar): Boolean {
         if (!rule.locked) return false
         if (rule.mode != "time") return true
+        // v0.6.34: time-mode with NO window is NEVER locked in
+        // Dart (window?.isActiveAt(now) ?? false). Without this
+        // check start=0 / end=0 read as an overnight window that
+        // is active all day — the native side blocked the app
+        // 24/7 while Dart showed it as open.
+        if (!rule.hasWindow) return false
         val mins = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
         // Calendar.SUNDAY=1..SATURDAY=7; Dart Monday=1..Sunday=7.
         val dartWeekday = when (now.get(Calendar.DAY_OF_WEEK)) {
