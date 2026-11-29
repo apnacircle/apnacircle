@@ -237,6 +237,10 @@ class _LocksScreenState extends State<LocksScreen>
     _remoteSetupDone = true;
     final circleId = sync.activeCircleId!;
     if (!amAdmin) {
+      // v0.6.35: ONLY a child enforces locks. A member/elderly
+      // phone never subscribes to a locks node at all — even a
+      // list published by an older app version is ignored there.
+      if (sync.activeCircle?.role != 'child') return;
       // Child side: listen to MY locks and enforce them live.
       if (_remoteSubscribed) return;
       _remoteSubscribed = true;
@@ -257,13 +261,18 @@ class _LocksScreenState extends State<LocksScreen>
           _locationLocked = incoming.locationLocked;
           _internetLockAlert = incoming.internetAlert;
         });
-        AppLockService.applyLocks(incoming.apps);
+        AppLockService.applyLocksForRole(
+          incoming.apps,
+          role: sync.activeCircle?.role,
+        );
       });
       return;
     }
-    // Parent side: default target = first non-parent member.
+    // Parent side: default target = first CHILD. v0.6.35:
+    // members and elderly are never lock targets — only children
+    // appear in the target list.
     final target = family.members
-        .where((m) => !m.isParent && m.id != sync.uid)
+        .where((m) => m.role == 'child' && m.id != sync.uid)
         .map((m) => m.id)
         .firstOrNull;
     if (target != null) await _loadTargetLocks(target);
@@ -394,9 +403,23 @@ class _LocksScreenState extends State<LocksScreen>
       internetAlert: _internetLockAlert,
     );
     unawaited(_savePendingSettings(target, settings));
+    // v0.6.35: publishLocks refuses any non-child target — pass
+    // the target's role from the member list (null = unknown, and
+    // publishLocks fails closed on unknown too).
+    final targetRole = context
+        .read<FamilyService>()
+        .members
+        .where((m) => m.id == target)
+        .firstOrNull
+        ?.role;
     unawaited(
       sync
-          .publishLocks(sync.activeCircleId!, target, settings)
+          .publishLocks(
+            sync.activeCircleId!,
+            target,
+            settings,
+            targetRole: targetRole,
+          )
           .then((ok) {
         if (ok) unawaited(_clearPendingSettings(target));
       }),
@@ -420,6 +443,9 @@ class _LocksScreenState extends State<LocksScreen>
         // v0.6.28: nullable on purpose — unknown (no active circle
         // yet) must NOT apply locally; mayApplyLocally fails closed.
         isAdmin: context.read<SyncService>().activeCircle?.isAdmin,
+        // v0.6.35: only a CHILD's phone may apply a lock list
+        // locally — a member/elderly phone never applies one.
+        role: context.read<SyncService>().activeCircle?.role,
       );
 
   void _updateApp(LockedApp app, LockedApp updated) {
@@ -694,7 +720,9 @@ class _LocksScreenState extends State<LocksScreen>
     final sync = context.watch<SyncService>();
     final amAdmin = sync.activeCircle?.isAdmin ?? false;
     final targets = family.members
-        .where((m) => !m.isParent && m.id != sync.uid)
+        // v0.6.35: ONLY children are lock targets — members and
+        // elderly never appear in the dropdown.
+        .where((m) => m.role == 'child' && m.id != sync.uid)
         .toList();
     // v0.6.34 QA: the dropdown's value must be one of its items —
     // when the target member was removed from the circle, the
@@ -782,6 +810,21 @@ class _LocksScreenState extends State<LocksScreen>
             ),
             const Divider(),
           ],
+        ],
+        // v0.6.35: no children in the circle, but there ARE other
+        // non-parent members — say plainly that only children can
+        // have their apps locked, instead of showing the switches
+        // with no target at all.
+        if (sync.isAvailable &&
+            amAdmin &&
+            targets.isEmpty &&
+            family.members
+                .any((m) => !m.isParent && m.id != sync.uid)) ...[
+          Text(
+            t('lock_member_onlyChildren'),
+            style: const TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+          const Divider(),
         ],
         SwitchListTile(
           title: Text(t('scr_lockLocationLock')),
