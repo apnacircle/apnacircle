@@ -13,10 +13,14 @@ class ChatMessage {
   final Map<String, int> seenBy;
 
   /// Media sharing (v0.6.23): null for a plain text message.
-  /// [mediaUrl] is the Storage download URL; [storagePath] is the
-  /// Storage path (needed to delete the file); [downloadedBy] is
-  /// member uid → ms when they downloaded it to their own phone.
-  /// [mediaUploadedAtMs] starts the 24-hour server lifetime.
+  /// [mediaUrl] is the file's delivery URL (v0.6.36: the
+  /// Cloudinary `secure_url`); [storagePath] is the LEGACY
+  /// Firebase Storage path — null for every Cloudinary upload,
+  /// kept so old messages still parse and so the chat can tell
+  /// a permanent Cloudinary file from a removable Storage one.
+  /// [downloadedBy] is member uid → ms when they downloaded it
+  /// to their own phone. [mediaUploadedAtMs] starts the 24-hour
+  /// server lifetime (Storage messages only, v0.6.36).
   final MediaType? mediaType;
   final String? mediaUrl;
   final String? storagePath;
