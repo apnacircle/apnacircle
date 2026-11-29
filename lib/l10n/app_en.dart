@@ -745,4 +745,57 @@ const Map<String, String> enStrings = {
   'circle_role_member': 'Member',
   'circle_role_elderly': 'Elderly',
   'circle_role_active': '{name} — you are {role} in this circle',
+  // v0.6.37: office hours — short day names (Mon..Sun).
+  'day_mon': 'Mon',
+  'day_tue': 'Tue',
+  'day_wed': 'Wed',
+  'day_thu': 'Thu',
+  'day_fri': 'Fri',
+  'day_sat': 'Sat',
+  'day_sun': 'Sun',
+  // v0.6.37: office hours — consent card (worker), banner,
+  // circle screen, create toggle, editor, closed messages.
+  'office_consentTitle': 'Office hours — your agreement',
+  'office_consentBody':
+      'The head of this circle can see your location only during these hours. After hours the circle closes completely — no monitoring, no chat, no calls, no SOS — until it opens again.',
+  'office_consentAccept': 'Accept',
+  'office_consentDecline': 'Decline',
+  'office_consentFailed':
+      'Could not save your answer. Check your connection and try again.',
+  'office_hoursTitle': 'Office hours',
+  'office_monitoringTitle': 'Monitoring',
+  'office_sharingOn': 'Sharing ON',
+  'office_closedTitle': 'Office closed',
+  'office_opensTodayAt': 'Opens again today at {time}',
+  'office_opensTomorrowAt': 'Opens again tomorrow at {time}',
+  'office_opensAt': 'Opens again at {time}',
+  'office_waitingConsent':
+      'Waiting for your agreement — you are not monitored yet.',
+  'office_declinedNote': 'You declined — you are not monitored.',
+  'office_answerNow': 'Answer now',
+  'office_editHours': 'Edit hours',
+  'office_headAgreed': '{agreed} of {total} workers agreed',
+  'office_saveFailed':
+      'Could not save the hours. Check your connection and try again.',
+  'office_closedCall':
+      'Office is closed — calls are off in this circle until it opens again.',
+  'office_closedChat':
+      'Office is closed — chat is off in this circle until it opens again.',
+  'office_closedSos':
+      'Office is closed — SOS is off in this circle until it opens again.',
+  'office_sectionTitle': 'Office hours',
+  'office_myConsent': 'My agreement',
+  'office_statusAccepted': 'Accepted',
+  'office_statusPending': 'Pending',
+  'office_statusDeclined': 'Declined',
+  'office_noWorkersYet': 'No workers in this circle yet.',
+  'office_withdrawConsent': 'Withdraw my agreement',
+  'office_createToggle': 'Office circle',
+  'office_createToggleHint':
+      'The head monitors workers only during set hours.',
+  'office_startTime': 'Start',
+  'office_endTime': 'End',
+  'office_workingDays': 'Working days',
+  'office_editorNote':
+      'Changing the hours asks every worker to agree again.',
 };
