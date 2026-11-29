@@ -15,6 +15,7 @@ import '../core/avatar_letter.dart';
 import '../core/call_notification.dart';
 import '../core/call_signaling.dart';
 import '../core/chat_notification.dart';
+import '../core/circle_role.dart';
 import '../core/join_request.dart';
 import '../core/language_service.dart';
 import '../core/location_service.dart';
@@ -44,6 +45,7 @@ import '../services/notification_service.dart';
 import '../services/pin_service.dart';
 import '../services/sms_location_service.dart';
 import '../services/sync_service.dart';
+import '../widgets/join_request_overlay.dart';
 
 /// Home: live map + member cards with distance (km), battery,
 /// online/offline + last location. SOS button is always visible.
@@ -173,6 +175,13 @@ class _HomeMapScreenState extends State<HomeMapScreen>
   // (the incoming stream + the notification tap can both fire).
   bool _callScreenOpen = false;
 
+  // v0.6.35: the role the parent picked per pending join request,
+  // keyed by joinRequestKey. Defaults to the request's proposed
+  // role ('child' when the request carries none). Dropped when
+  // the request is decided, so a re-request starts from the
+  // proposal again, not from the last decision.
+  final Map<String, String> _joinRoles = {};
+
   // v0.6.9: the parent's Location Lock for ME (from my locks node
   // — see _ensureLockSubscription). When it is on and sharing is
   // not "always", the status card says the parent locked it, so
@@ -253,6 +262,10 @@ class _HomeMapScreenState extends State<HomeMapScreen>
   /// Admins never enforce their own locks; the parent's phone only
   /// publishes them. Idempotent: keyed on circle+user, so a
   /// rebuild or a second call does not double-subscribe.
+  /// v0.6.35: ONLY a child subscribes — a member/elderly phone
+  /// never subscribes to its locks node at all, so a list
+  /// published by an older app version is never applied here
+  /// (same gate as the Locks screen).
   void _ensureLockSubscription() {
     if (!mounted) return;
     final sync = context.read<SyncService>();
@@ -277,6 +290,11 @@ class _HomeMapScreenState extends State<HomeMapScreen>
     // on their own phone (reported again 27 Nov 2026, after
     // installing v0.6.27).
     if (sync.activeCircle?.isAdmin != false) return;
+    // v0.6.35: ONLY a child enforces locks — same gate as the
+    // Locks screen. A member/elderly phone never subscribes to
+    // its locks node at all, so a list published by an older app
+    // version is never applied on this phone.
+    if (!AppLockService.isLockableRole(sync.activeCircle?.role)) return;
     final key = '${sync.activeCircleId}|${sync.uid}';
     if (_lockSubscribedFor == key) return;
     _lockSubscribedFor = key;
@@ -286,7 +304,14 @@ class _HomeMapScreenState extends State<HomeMapScreen>
     // remote event (e.g. after an app restart).
     sync.getLocksOnce(circleId, uid).then((settings) {
       final apps = settings?.apps ?? const [];
-      if (apps.isNotEmpty) AppLockService.applyLocks(apps);
+      // v0.6.35: role-gated — a no-op unless this phone is still
+      // a child in the active circle when the list arrives.
+      if (apps.isNotEmpty) {
+        AppLockService.applyLocksForRole(
+          apps,
+          role: sync.activeCircle?.role,
+        );
+      }
       // v0.6.9: the parent's Location Lock for me — the status card
       // shows it (below), so the child sees the lock is on.
       if (mounted) {
@@ -294,7 +319,13 @@ class _HomeMapScreenState extends State<HomeMapScreen>
       }
     });
     sync.subscribeLocks(circleId, uid, (incoming) {
-      AppLockService.applyLocks(incoming.apps);
+      // v0.6.35: role-gated (see above) — if my role flipped to
+      // member/elderly after subscribing, a later event is
+      // ignored instead of enforced.
+      AppLockService.applyLocksForRole(
+        incoming.apps,
+        role: sync.activeCircle?.role,
+      );
       if (mounted) {
         setState(() => _myLocationLocked = incoming.locationLocked);
       }
@@ -878,6 +909,17 @@ class _HomeMapScreenState extends State<HomeMapScreen>
     String t(String key) => tr(lang.isUrdu, key);
     final family = context.watch<FamilyService>();
     final members = family.members;
+    // v0.6.35 part 4: the active circle + my role in it, in the
+    // AppBar — always obvious which circle is open and what I am
+    // in it (admin of one circle, child in another).
+    final activeCircle = context.watch<SyncService>().activeCircle;
+    final activeRoleText = activeCircle == null
+        ? null
+        : activeCircleRoleText(
+            circleName: activeCircle.name,
+            role: activeCircle.role,
+            isUrdu: lang.isUrdu,
+          );
     // v0.6.30: pending join requests across all circles I parent
     // — the AppBar badge jumps to the Map tab, where the card
     // with Allow / Deny lives.
@@ -889,7 +931,21 @@ class _HomeMapScreenState extends State<HomeMapScreen>
     final smsSosOn = family.myMember?.alerts[AlertType.sosSms] ?? false;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ApnaCircle'),
+        title: activeRoleText == null
+            ? const Text('ApnaCircle')
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('ApnaCircle'),
+                  Text(
+                    activeRoleText,
+                    style: const TextStyle(fontSize: 12),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
         actions: [
           if (totalPending > 0)
             Badge(
@@ -1085,6 +1141,10 @@ class _HomeMapScreenState extends State<HomeMapScreen>
         : mins < 60
             ? tf('scr_homeMinsAgo', {'mins': mins})
             : tf('scr_homeHoursAgo', {'hours': mins ~/ 60});
+    // v0.6.35: the role the parent picked for THIS request —
+    // starts at the joiner's proposed role.
+    final reqKey = joinRequestKey(req);
+    final role = _joinRoles[reqKey] ?? joinRequestProposedRole(req);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1113,10 +1173,27 @@ class _HomeMapScreenState extends State<HomeMapScreen>
           ),
         ),
         const SizedBox(height: 8),
+        Text(
+          tf('join_role_proposed', {
+            'role': joinRoleDisplayName(
+              isUrdu,
+              joinRequestProposedRole(req),
+            ),
+          }),
+          style: const TextStyle(fontSize: 13),
+        ),
+        const SizedBox(height: 4),
+        JoinRolePicker(
+          isUrdu: isUrdu,
+          role: role,
+          onChanged: (v) => setState(() => _joinRoles[reqKey] = v),
+        ),
+        const SizedBox(height: 8),
         Row(
           children: [
             FilledButton(
-              onPressed: () => _decideJoinRequest(req, allow: true),
+              onPressed: () =>
+                  _decideJoinRequest(req, allow: true, role: role),
               style: FilledButton.styleFrom(backgroundColor: Colors.green),
               child: Text(t('allowPermissions')),
             ),
@@ -1134,6 +1211,7 @@ class _HomeMapScreenState extends State<HomeMapScreen>
   Future<void> _decideJoinRequest(
     JoinRequest req, {
     required bool allow,
+    String role = 'child',
   }) async {
     final isUrdu = context.read<LanguageService>().isUrdu;
     String t(String key) => tr(isUrdu, key);
@@ -1165,8 +1243,11 @@ class _HomeMapScreenState extends State<HomeMapScreen>
       if (go != true || !mounted) return;
     }
     final ok = allow
-        ? await joinRequests.approve(req.circleId, req.uid)
+        ? await joinRequests.approve(req.circleId, req.uid, role: role)
         : await joinRequests.deny(req.circleId, req.uid);
+    // v0.6.35: drop this request's picked role — a re-request
+    // starts from its own proposal again.
+    if (ok) _joinRoles.remove(joinRequestKey(req));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
