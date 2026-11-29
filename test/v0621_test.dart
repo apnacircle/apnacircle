@@ -1,4 +1,5 @@
 import 'package:apnacircle/core/alerts.dart';
+import 'office_hours_test_helper.dart';
 import 'package:apnacircle/core/call_notification.dart';
 import 'package:apnacircle/core/call_signaling.dart';
 import 'package:apnacircle/core/chat_delete.dart';
@@ -473,6 +474,11 @@ void main() {
               value: NotificationService(sync),
             ),
             ChangeNotifierProvider.value(value: family),
+          // v0.6.37: Home / Chat / Circle screens watch
+          // OfficeHoursService (the app always provides it).
+          ChangeNotifierProvider.value(
+            value: testOfficeHours(sync: sync, family: family),
+          ),
             ChangeNotifierProvider.value(
               value: CallService(family: family),
             ),
