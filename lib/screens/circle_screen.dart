@@ -7,14 +7,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/circle_role.dart';
 import '../core/escape_gate.dart';
 import '../core/language_service.dart';
+import '../core/office_hours.dart';
 import '../l10n/strings.dart';
 import '../models/circle.dart';
 import '../services/auth_service.dart';
 import '../services/family_service.dart';
 import '../services/firebase_bootstrap.dart';
+import '../services/office_hours_service.dart';
 import '../services/onboarding_service.dart';
 import '../services/pin_service.dart';
 import '../services/sync_service.dart';
+import '../widgets/office_hours_banner.dart';
 import 'auth_screen.dart';
 import 'join_request_screen.dart';
 import 'pin_gate_dialog.dart';
@@ -39,6 +42,18 @@ import 'pin_gate_dialog.dart';
 /// the circles (they belong to the account). "Restore my circles"
 /// also pulls the parent PIN hash from any circle where this
 /// account is the parent, so the same PIN works on the new phone.
+/// v0.6.37: weekday number (DateTime.weekday, Mon = 1) → the
+/// short l10n key suffix ('mon'..'sun') for the day chips.
+String _dayKey(int weekday) => switch (weekday) {
+      1 => 'mon',
+      2 => 'tue',
+      3 => 'wed',
+      4 => 'thu',
+      5 => 'fri',
+      6 => 'sat',
+      _ => 'sun',
+    };
+
 class CircleScreen extends StatefulWidget {
   const CircleScreen({super.key});
   @override
@@ -57,6 +72,14 @@ class _CircleScreenState extends State<CircleScreen> {
   bool _busy = false;
   String? _error;
   String? _info;
+  // v0.6.37: "Office circle" toggle on the create form — when
+  // on, the new circle is created with office hours (default
+  // 9:00–17:00, Mon–Fri), and every worker who joins it gets
+  // the consent card for those hours.
+  bool _officeEnabled = false;
+  TimeOfDay _officeStart = const TimeOfDay(hour: 9, minute: 0);
+  TimeOfDay _officeEnd = const TimeOfDay(hour: 17, minute: 0);
+  final Set<int> _officeDays = {1, 2, 3, 4, 5};
 
   @override
   void dispose() {
@@ -113,6 +136,16 @@ class _CircleScreenState extends State<CircleScreen> {
     final (circle, err) = await sync.createCircle(
       _circleName.text,
       pinHash: pin.pinHash,
+      // v0.6.37: an office circle is born with its hours — the
+      // workers who join it consent to exactly these hours.
+      office: _officeEnabled
+          ? OfficeHoursConfig(
+              startMinutes: _officeStart.hour * 60 + _officeStart.minute,
+              endMinutes: _officeEnd.hour * 60 + _officeEnd.minute,
+              days: _officeDays,
+              version: DateTime.now().millisecondsSinceEpoch,
+            )
+          : null,
     );
     if (!mounted) return;
     setState(() {
@@ -126,6 +159,163 @@ class _CircleScreenState extends State<CircleScreen> {
             });
     });
     if (circle != null) _circleName.clear();
+  }
+
+  /// OFFICE HOURS (v0.6.37) — the active circle's office section.
+  /// Nothing for a family circle. The head sees the hours + every
+  /// worker's consent (accepted / pending / declined) + Edit.
+  /// A worker sees the hours + their own status + Accept /
+  /// Withdraw (withdrawing stops their monitoring at once; the
+  /// head sees the change on this same list).
+  Widget _officeSection() {
+    final office = context.watch<OfficeHoursService>();
+    final family = context.watch<FamilyService>();
+    final isUrdu = context.read<LanguageService>().isUrdu;
+    String t(String key) => tr(isUrdu, key);
+    final config = office.config;
+    if (config == null) return const SizedBox.shrink();
+    final dayNames = <String>[
+      t('day_mon'),
+      t('day_tue'),
+      t('day_wed'),
+      t('day_thu'),
+      t('day_fri'),
+      t('day_sat'),
+      t('day_sun'),
+    ];
+    final hoursLine =
+        '${config.formatRange()}, ${config.formatDays(dayNames)}';
+    final children = <Widget>[
+      Text(
+        t('office_sectionTitle'),
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        hoursLine,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+      Text(
+        office.isOpen()
+            ? t('office_sharingOn')
+            : t('office_closedTitle'),
+        style: const TextStyle(fontSize: 13, color: Colors.grey),
+      ),
+      const SizedBox(height: 8),
+    ];
+    if (office.amHead) {
+      final workers =
+          family.members.where((m) => !m.isParent).toList();
+      for (final m in workers) {
+        final status = office.consentStatusOf(m);
+        children.add(
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.person_outline),
+            title: Text(m.name),
+            trailing: Chip(
+              label: Text(
+                switch (status) {
+                  OfficeConsentStatus.accepted =>
+                    t('office_statusAccepted'),
+                  OfficeConsentStatus.declined =>
+                    t('office_statusDeclined'),
+                  OfficeConsentStatus.pending => t('office_statusPending'),
+                },
+                style: const TextStyle(fontSize: 12),
+              ),
+              backgroundColor: switch (status) {
+                OfficeConsentStatus.accepted => Colors.green.shade100,
+                OfficeConsentStatus.declined => Colors.red.shade100,
+                OfficeConsentStatus.pending => Colors.amber.shade100,
+              },
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+        );
+      }
+      if (workers.isEmpty) {
+        children.add(Text(t('office_noWorkersYet')));
+      }
+      children.add(
+        OutlinedButton(
+          onPressed: _busy
+              ? null
+              : () async {
+                  final result =
+                      await showOfficeHoursEditor(context, config);
+                  if (result == null || !mounted) return;
+                  final ok = await office.proposeHours(
+                    startMinutes: result.start,
+                    endMinutes: result.end,
+                    days: result.days,
+                  );
+                  if (!ok && mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(t('office_saveFailed')),
+                      ),
+                    );
+                  }
+                },
+          child: Text(t('office_editHours')),
+        ),
+      );
+    } else {
+      final status = office.myConsentStatus;
+      children.add(
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.person_outline),
+          title: Text(t('office_myConsent')),
+          trailing: Chip(
+            label: Text(
+              switch (status) {
+                OfficeConsentStatus.accepted => t('office_statusAccepted'),
+                OfficeConsentStatus.declined => t('office_statusDeclined'),
+                OfficeConsentStatus.pending => t('office_statusPending'),
+              },
+              style: const TextStyle(fontSize: 12),
+            ),
+            backgroundColor: switch (status) {
+              OfficeConsentStatus.accepted => Colors.green.shade100,
+              OfficeConsentStatus.declined => Colors.red.shade100,
+              OfficeConsentStatus.pending => Colors.amber.shade100,
+            },
+            visualDensity: VisualDensity.compact,
+          ),
+        ),
+      );
+      children.add(
+        FilledButton(
+          onPressed: _busy
+              ? null
+              : () async {
+                  final ok = status == OfficeConsentStatus.accepted
+                      ? await office.withdrawConsent()
+                      : await office.respondConsent('accepted');
+                  if (!ok && mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(t('office_consentFailed')),
+                      ),
+                    );
+                  }
+                },
+          child: Text(
+            status == OfficeConsentStatus.accepted
+                ? t('office_withdrawConsent')
+                : t('office_consentAccept'),
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
+    );
   }
 
   Future<void> _confirmDeleteCircle(CircleInfo c) async {
@@ -481,6 +671,11 @@ class _CircleScreenState extends State<CircleScreen> {
             onPressed: _busy ? null : _restore,
             child: Text(t('onb_circleRestore')),
           ),
+          // v0.6.37: office hours for the ACTIVE circle (nothing
+          // for a family circle) — head: hours + per-worker
+          // consent + Edit; worker: hours + my status + Accept /
+          // Withdraw.
+          _officeSection(),
           const Divider(height: 32),
           Text(
             t('onb_circleCreateHeading'),
@@ -496,6 +691,76 @@ class _CircleScreenState extends State<CircleScreen> {
             ),
           ),
           const SizedBox(height: 8),
+          // v0.6.37: create as an OFFICE circle — the head
+          // monitors workers only during these hours; after
+          // hours the circle closes completely (no monitoring,
+          // no chat, no calls, no SOS) until the next start time.
+          // Workers consent to the hours when they join.
+          SwitchListTile(
+            title: Text(t('office_createToggle')),
+            subtitle: Text(t('office_createToggleHint')),
+            value: _officeEnabled,
+            onChanged: (v) => setState(() => _officeEnabled = v),
+          ),
+          if (_officeEnabled) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () async {
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime: _officeStart,
+                      );
+                      if (picked != null) {
+                        setState(() => _officeStart = picked);
+                      }
+                    },
+                    child: Text(
+                      '${t('office_startTime')}: ${_officeStart.format(context)}',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () async {
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime: _officeEnd,
+                      );
+                      if (picked != null) {
+                        setState(() => _officeEnd = picked);
+                      }
+                    },
+                    child: Text(
+                      '${t('office_endTime')}: ${_officeEnd.format(context)}',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (var d = 1; d <= 7; d++)
+                  FilterChip(
+                    label: Text(t('day_${_dayKey(d)}')),
+                    selected: _officeDays.contains(d),
+                    onSelected: (selected) => setState(() {
+                      if (selected) {
+                        _officeDays.add(d);
+                      } else {
+                        _officeDays.remove(d);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
           FilledButton(
             onPressed: _busy ? null : _createCircle,
             child: Text(t('onb_circleCreateBtn')),
