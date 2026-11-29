@@ -42,10 +42,12 @@ import '../services/family_service.dart';
 import '../services/join_request_service.dart';
 import '../services/sos_sms_service.dart';
 import '../services/notification_service.dart';
+import '../services/office_hours_service.dart';
 import '../services/pin_service.dart';
 import '../services/sms_location_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/join_request_overlay.dart';
+import '../widgets/office_hours_banner.dart';
 
 /// Home: live map + member cards with distance (km), battery,
 /// online/offline + last location. SOS button is always visible.
@@ -714,6 +716,15 @@ class _HomeMapScreenState extends State<HomeMapScreen>
     await _refreshViewerPosition(fix: fix);
     final offline = await sms.isOffline;
     if (mounted) setState(() => _iAmOffline = offline);
+    if (!mounted) return;
+    // v0.6.37: the office circle is closed (or I have not
+    // consented to its current hours) — STOP COLLECTING, not
+    // just hiding: no RTDB publish, no SMS fallback, no battery
+    // publish. The head sees no pin at all, and no stale pin is
+    // left behind (my member node simply stops updating). My own
+    // viewer position (local display) is unaffected. A family
+    // circle is never paused by this.
+    if (!context.read<OfficeHoursService>().shouldPublishMyLocation()) return;
     if (offline) {
       if (fix == null) return;
       // No data: SMS fallback (only when the user turned it on).
@@ -1267,6 +1278,14 @@ class _HomeMapScreenState extends State<HomeMapScreen>
     String t(String key) => tr(lang.isUrdu, key);
     String tf(String key, [Map<String, Object> args = const {}]) =>
         trf(lang.isUrdu, key, args);
+    // v0.6.37: the head's Map hides workers who are not monitored
+    // right now — the office is closed, or they never accepted /
+    // declined the current hours. No pin, no card, and (because
+    // their phone also stopped uploading) no stale location.
+    // Family circles and the head themself are always shown.
+    final office = context.watch<OfficeHoursService>();
+    final visibleMembers =
+        members.where((m) => office.shouldMonitor(m)).toList();
     // v0.6.34: the full card shows ONLY when sharing needs a
     // fix (off / while-in-use). Every other state — still
     // checking, sharing on, or "always" with the service not
@@ -1355,6 +1374,9 @@ class _HomeMapScreenState extends State<HomeMapScreen>
       children: [
         if (!_mapFullscreen) statusWidget,
         if (!_mapFullscreen) _joinRequestsCard(),
+        // v0.6.37: the office-hours banner — the hours and
+        // whether sharing is ON or OFF right now, always visible.
+        if (!_mapFullscreen) const OfficeHoursBanner(),
         if (!_mapFullscreen && _iAmOffline)
           Container(
             width: double.infinity,
@@ -1391,7 +1413,7 @@ class _HomeMapScreenState extends State<HomeMapScreen>
                     urlTemplate: osmTileUrlTemplate,
                     userAgentPackageName: osmUserAgentPackageName,
                   ),
-                  MarkerLayer(markers: _markers(members)),
+                  MarkerLayer(markers: _markers(visibleMembers)),
                 ],
               ),
               // Required OSM attribution — always visible,
@@ -1447,7 +1469,7 @@ class _HomeMapScreenState extends State<HomeMapScreen>
           ListTile(
             dense: true,
             title: Text(tf('scr_homeFamilyCount',
-                {'count': members.length})),
+                {'count': visibleMembers.length})),
             trailing: Icon(
               _membersExpanded ? Icons.expand_less : Icons.expand_more,
             ),
@@ -1468,7 +1490,9 @@ class _HomeMapScreenState extends State<HomeMapScreen>
                     : membersListBottomPadding,
               ),
               children: [
-                for (final m in members) _memberCard(m),
+                // v0.6.37: only monitored members — a worker who
+                // is not monitored right now has no card here.
+                for (final m in visibleMembers) _memberCard(m),
               ],
             ),
           ),
@@ -1959,6 +1983,20 @@ class _HomeMapScreenState extends State<HomeMapScreen>
     String t(String key) => tr(isUrdu, key);
     String tf(String key, [Map<String, Object> args = const {}]) =>
         trf(isUrdu, key, args);
+    // v0.6.37: the office circle is closed — no SOS in it until
+    // it opens again (the user's words: "Time ke baad koi chat,
+    // koi SOS nahi"). Per office circle only; a family circle is
+    // never closed. Say so plainly instead of sending nothing
+    // and looking broken.
+    final office = context.read<OfficeHoursService>();
+    if (office.isOffice && !office.isOpen()) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(t('office_closedSos'))),
+        );
+      }
+      return;
+    }
     final family = context.read<FamilyService>();
     final sync = context.read<SyncService>();
     final sosSms = context.read<SosSmsService>();
