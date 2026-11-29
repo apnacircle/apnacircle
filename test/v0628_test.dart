@@ -11,6 +11,7 @@
 // visit, not once; (4) a parent circle can be deleted from
 // Account & Circles (rules v6 let the creator delete info).
 import 'package:apnacircle/core/app_lock_service.dart';
+import 'office_hours_test_helper.dart';
 import 'package:apnacircle/core/language_service.dart';
 import 'package:apnacircle/models/circle.dart';
 import 'package:apnacircle/screens/circle_screen.dart';
@@ -108,6 +109,11 @@ void main() {
             ),
             ChangeNotifierProvider<SyncService>.value(value: sync),
             ChangeNotifierProvider<FamilyService>.value(value: family),
+          // v0.6.37: Home / Chat / Circle screens watch
+          // OfficeHoursService (the app always provides it).
+          ChangeNotifierProvider.value(
+            value: testOfficeHours(sync: sync, family: family),
+          ),
             ChangeNotifierProvider<PinService>.value(value: PinService()),
             ChangeNotifierProvider<OnboardingService>.value(value: OnboardingService()),
             // v0.6.32: CircleScreen localises via LanguageService
