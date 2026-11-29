@@ -248,6 +248,37 @@ class _CallScreenState extends State<CallScreen> {
                 style: const TextStyle(color: Colors.white70, fontSize: 16),
               ),
             ),
+            // v0.6.37: "Connecting…" while the call is up but no
+            // peer is ICE-connected yet — a silent dead call must
+            // never look like a live one (faults #1/#2: the user
+            // sat on a call with no audio and no sign anything
+            // was wrong). The hint disappears the moment a peer
+            // connects.
+            if (calls.isConnecting)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white70,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      t('scr_callConnecting'),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             Expanded(
               child: isVideo
                   ? _videoGrid(calls, remoteUids, t)
