@@ -129,9 +129,15 @@ class Member {
       };
 
   factory Member.fromJson(Map<String, dynamic> j) => Member(
-        id: j['id'] as String,
-        name: j['name'] as String,
-        phone: j['phone'] as String,
+        // v0.6.34 QA: a member node missing a name/phone (older
+        // app, hand-written RTDB) used to throw here, so the
+        // whole member vanished from the circle — and an empty
+        // name then crashed every `name[0]` avatar site. Missing
+        // fields default to '' (avatar shows '?') instead of
+        // dropping the member.
+        id: j['id'] as String? ?? '',
+        name: j['name'] as String? ?? '',
+        phone: j['phone'] as String? ?? '',
         role: j['role'] as String? ?? 'member',
         lat: (j['lat'] as num?)?.toDouble(),
         lon: (j['lon'] as num?)?.toDouble(),
