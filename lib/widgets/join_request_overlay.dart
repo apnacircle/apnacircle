@@ -58,6 +58,82 @@ JoinRequest? pickJoinRequestToShow(
   return null;
 }
 
+/// Localised name for a join role (v0.6.35): 'child' /
+/// 'member' / 'elderly', reusing the onboarding role words so no
+/// new role-name keys were needed.
+String joinRoleDisplayName(bool isUrdu, String role) => tr(
+      isUrdu,
+      switch (normalizeJoinRole(role)) {
+        'elderly' => 'onb_roleElderly',
+        'member' => 'onb_roleMember',
+        _ => 'onb_roleChild',
+      },
+    );
+
+/// The role picker the parent uses at join approval (v0.6.35).
+/// Shared by the global overlay card and the Map-tab card so both
+/// offer the same three roles with the same words. [role] is the
+/// currently selected role; [onChanged] fires with the parent's
+/// pick — nothing is saved until Allow is tapped.
+///
+/// A SegmentedButton, NOT a dropdown, on purpose: the global
+/// overlay sits in MaterialApp.builder ABOVE the navigator, so a
+/// dropdown's menu route (Navigator.of) throws there — the same
+/// reason the card carries no Tooltip. A segmented control needs
+/// no Navigator and works identically on both cards.
+class JoinRolePicker extends StatelessWidget {
+  const JoinRolePicker({
+    super.key,
+    required this.isUrdu,
+    required this.role,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  final bool isUrdu;
+  final String role;
+  final ValueChanged<String> onChanged;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    String t(String key) => tr(isUrdu, key);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          t('join_role_label'),
+          style: const TextStyle(fontSize: 13, color: Colors.grey),
+        ),
+        const SizedBox(height: 4),
+        SegmentedButton<String>(
+          segments: [
+            ButtonSegment(
+              value: 'child',
+              label: Text(joinRoleDisplayName(isUrdu, 'child')),
+            ),
+            ButtonSegment(
+              value: 'member',
+              label: Text(joinRoleDisplayName(isUrdu, 'member')),
+            ),
+            ButtonSegment(
+              value: 'elderly',
+              label: Text(joinRoleDisplayName(isUrdu, 'elderly')),
+            ),
+          ],
+          selected: {normalizeJoinRole(role)},
+          showSelectedIcon: false,
+          onSelectionChanged: enabled
+              ? (s) {
+                  if (s.isNotEmpty) onChanged(s.first);
+                }
+              : null,
+        ),
+      ],
+    );
+  }
+}
+
 class JoinRequestOverlay extends StatefulWidget {
   const JoinRequestOverlay({super.key, required this.child});
 
@@ -130,11 +206,15 @@ class _JoinRequestOverlayState extends State<JoinRequestOverlay> {
             child: SafeArea(
               bottom: false,
               child: _JoinRequestCard(
+                // Keyed per request (v0.6.35): a new request gets
+                // fresh picker state, starting at ITS proposed
+                // role — never the previous request's pick.
+                key: ValueKey(joinRequestKey(req)),
                 request: req,
                 totalPending: pending.length,
                 busy: _busy,
                 confirmWrongPin: _confirmKey == joinRequestKey(req),
-                onAllow: () => _decide(req, allow: true),
+                onAllow: (role) => _decide(req, allow: true, role: role),
                 onDeny: () => _decide(req, allow: false),
                 onCancelConfirm: () =>
                     setState(() => _confirmKey = null),
@@ -153,7 +233,11 @@ class _JoinRequestOverlayState extends State<JoinRequestOverlay> {
   /// the moment the live listener reports the request no longer
   /// pending. A failed save leaves the card up (with a SnackBar)
   /// so the parent can retry.
-  Future<void> _decide(JoinRequest req, {required bool allow}) async {
+  Future<void> _decide(
+    JoinRequest req, {
+    required bool allow,
+    String role = 'child',
+  }) async {
     if (_busy) return;
     final isUrdu = context.read<LanguageService>().isUrdu;
     String t(String key) => tr(isUrdu, key);
@@ -174,7 +258,7 @@ class _JoinRequestOverlayState extends State<JoinRequestOverlay> {
       _confirmKey = null;
     });
     final ok = allow
-        ? await joinRequests.approve(req.circleId, req.uid)
+        ? await joinRequests.approve(req.circleId, req.uid, role: role)
         : await joinRequests.deny(req.circleId, req.uid);
     if (!mounted) return;
     setState(() => _busy = false);
@@ -195,8 +279,12 @@ class _JoinRequestOverlayState extends State<JoinRequestOverlay> {
 /// The card itself: who is asking + whether the parent PIN they
 /// typed matched + working Allow / Deny. Reuses the Map-tab card's
 /// strings, so no new translation keys were needed.
-class _JoinRequestCard extends StatelessWidget {
+/// v0.6.35: stateful — it holds the role the parent picked for
+/// THIS request (starts at the joiner's proposed role, 'child'
+/// when the request carries none) and passes it to Allow.
+class _JoinRequestCard extends StatefulWidget {
   const _JoinRequestCard({
+    super.key,
     required this.request,
     required this.totalPending,
     required this.busy,
@@ -211,13 +299,30 @@ class _JoinRequestCard extends StatelessWidget {
   final int totalPending;
   final bool busy;
   final bool confirmWrongPin;
-  final VoidCallback onAllow;
+
+  /// Called with the parent-chosen role on Allow (also on
+  /// "Allow anyway" after a wrong-PIN confirm).
+  final ValueChanged<String> onAllow;
   final VoidCallback onDeny;
   final VoidCallback onCancelConfirm;
   final VoidCallback onDismiss;
 
   @override
+  State<_JoinRequestCard> createState() => _JoinRequestCardState();
+}
+
+class _JoinRequestCardState extends State<_JoinRequestCard> {
+  /// The role the parent picked for this request (v0.6.35).
+  /// The overlay keys this card per request, so a new request
+  /// starts fresh at ITS proposed role.
+  late String _role = joinRequestProposedRole(widget.request);
+
+  @override
   Widget build(BuildContext context) {
+    final request = widget.request;
+    final totalPending = widget.totalPending;
+    final busy = widget.busy;
+    final confirmWrongPin = widget.confirmWrongPin;
     final lang = context.watch<LanguageService>();
     final isUrdu = lang.isUrdu;
     String t(String key) => tr(isUrdu, key);
@@ -269,7 +374,7 @@ class _JoinRequestCard extends StatelessWidget {
                 // button breaks). The X is self-evident.
                 IconButton(
                   icon: const Icon(Icons.close),
-                  onPressed: busy ? null : onDismiss,
+                  onPressed: busy ? null : widget.onDismiss,
                 ),
               ],
             ),
@@ -290,6 +395,27 @@ class _JoinRequestCard extends StatelessWidget {
                     pinHash != null && !matches ? Colors.red : Colors.grey,
               ),
             ),
+            // v0.6.35: the joiner's proposed role + the picker to
+            // change it before allowing. Shown in both branches
+            // (normal and wrong-PIN confirm) — the parent can
+            // still change the role at confirm time.
+            const SizedBox(height: 8),
+            Text(
+              tf('join_role_proposed', {
+                'role': joinRoleDisplayName(
+                  isUrdu,
+                  joinRequestProposedRole(request),
+                ),
+              }),
+              style: const TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 4),
+            JoinRolePicker(
+              isUrdu: isUrdu,
+              role: _role,
+              enabled: !busy,
+              onChanged: (v) => setState(() => _role = v),
+            ),
             if (confirmWrongPin) ...[
               const SizedBox(height: 8),
               Text(
@@ -300,7 +426,7 @@ class _JoinRequestCard extends StatelessWidget {
               Row(
                 children: [
                   FilledButton(
-                    onPressed: busy ? null : onAllow,
+                    onPressed: busy ? null : () => widget.onAllow(_role),
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.green,
                     ),
@@ -308,7 +434,7 @@ class _JoinRequestCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   OutlinedButton(
-                    onPressed: busy ? null : onCancelConfirm,
+                    onPressed: busy ? null : widget.onCancelConfirm,
                     child: Text(t('cancel')),
                   ),
                 ],
@@ -318,7 +444,7 @@ class _JoinRequestCard extends StatelessWidget {
               Row(
                 children: [
                   FilledButton(
-                    onPressed: busy ? null : onAllow,
+                    onPressed: busy ? null : () => widget.onAllow(_role),
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.green,
                     ),
@@ -326,7 +452,7 @@ class _JoinRequestCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   OutlinedButton(
-                    onPressed: busy ? null : onDeny,
+                    onPressed: busy ? null : widget.onDeny,
                     child: Text(t('scr_homeDeny')),
                   ),
                 ],
