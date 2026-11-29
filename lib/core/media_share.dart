@@ -7,24 +7,24 @@ import '../l10n/strings.dart';
 ///    quality 80 — usually 60–80% smaller, and it still looks the
 ///    same); a video is re-encoded to medium quality (much smaller);
 ///    a document is sent as-is (a PDF barely shrinks).
-/// 2. DOWNLOAD = the file leaves the server: it is deleted from
-///    Firebase Storage once EVERY member of the circle has
-///    downloaded it — deleting after the first download would
-///    steal it from the members who had not downloaded yet.
-/// 3. 24-HOUR RULE: if nobody downloads it within 24 hours of
-///    upload, it is deleted from the server anyway, so storage
-///    never fills up. The chat message itself stays (it follows
-///    the 1-week chat rule) — only the file goes.
+/// 2. DOWNLOAD = the file leaves the server — v0.6.36: this rule
+///    only ever applied to Firebase Storage. On Cloudinary free
+///    there is no server-side delete from the app (it needs the
+///    API secret, which must never live in the app), so a
+///    Cloudinary file stays until deleted by hand in the
+///    Cloudinary console — however many members downloaded it.
+/// 3. 24-HOUR RULE: v0.6.36: same — it only ever applied to
+///    Storage files. A Cloudinary file's URL keeps working after
+///    24 hours; the chat message itself still follows the 1-week
+///    chat rule. The pure helpers below ([isMediaExpired],
+///    [allMembersDownloaded], [shouldDeleteMediaFromServer]) are
+///    kept for legacy Storage-hosted messages (storagePath !=
+///    null) and their unit tests.
 ///
-/// Honest limits, told to the user: the file DOES sit on the
-/// server until it is downloaded or 24 hours pass — the storage
-/// is temporary, not zero. The server copy is pruned when any
-/// member opens the chat (no fixed daily clock without Cloud
-/// Functions, same as the chat retention). Storage rules cannot
-/// read the Realtime Database, so membership is NOT enforced by
-/// the Storage rules themselves — the file path contains the
-/// circle id + an unguessable message id, and only a signed-in
-/// user who knows the exact path can read it (see storage.rules).
+/// Honest limits, told to the user: a Cloudinary file DOES sit
+/// on the server until someone deletes it by hand in the
+/// Cloudinary console — the storage is not auto-cleaned. The
+/// chat message itself vanishes after the 1-week chat rule.
 
 enum MediaType {
   photo,
