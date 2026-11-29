@@ -12,6 +12,7 @@
 // child joins by themself only after Allow. A child never sees
 // the trial / payment screens.
 import 'package:apnacircle/app.dart';
+import 'office_hours_test_helper.dart';
 import 'package:apnacircle/core/join_request.dart';
 import 'package:apnacircle/core/language_service.dart';
 import 'package:apnacircle/screens/home_map_screen.dart';
@@ -191,6 +192,11 @@ void main() {
               value: NotificationService(sync),
             ),
             ChangeNotifierProvider.value(value: family),
+          // v0.6.37: Home / Chat / Circle screens watch
+          // OfficeHoursService (the app always provides it).
+          ChangeNotifierProvider.value(
+            value: testOfficeHours(sync: sync, family: family),
+          ),
             ChangeNotifierProvider.value(
               value: CallService(family: family),
             ),
