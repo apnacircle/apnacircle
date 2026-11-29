@@ -356,7 +356,13 @@ class _SettingsScreenState extends State<SettingsScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            err == 'Sign in again first, then delete the account.'
+            err == tr(false, 'signInAgainFirst') ||
+                    err == tr(true, 'signInAgainFirst')
+                // v0.6.34 QA: this used to compare the error
+                // against a hardcoded ENGLISH string, so on an
+                // Urdu phone the required-login branch never
+                // matched. Compare against the localised string
+                // in both languages instead.
                 ? t('signInAgainFirst')
                 : t('deleteAccountFailed'),
           ),
@@ -459,11 +465,11 @@ class _SettingsScreenState extends State<SettingsScreen>
             tf('scr_setMembersHint', {'count': family.memberCount}),
           ),
         ),
-        ListTile(
-          title: Text(t('scr_setLiteMode')),
-          subtitle: Text(t('scr_setLiteModeHint')),
-          trailing: const Icon(Icons.battery_saver),
-        ),
+        // "Lite Mode" (v0.6.4) was a dead tile: it promised
+        // "location updates only when moving" but nothing
+        // implements it — no preference, no reader, no tap.
+        // A tile describing a feature that does not exist is
+        // worse than no tile (removed in v0.6.34 QA).
         const Divider(),
         // --- v0.5: protection ---
         ListTile(
