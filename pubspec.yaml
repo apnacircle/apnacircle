@@ -1,7 +1,7 @@
 name: apnacircle
 description: "ApnaCircle - family location safety app. Live location, SIM-call caller distance, SOS, parent-PIN locks. Family plan 5 USD/year, parent pays only."
 publish_to: "none"
-version: 0.6.36+42
+version: 0.6.37+43
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -76,3 +76,7 @@ flutter:
     # (lib/core/alert_sound.dart) — byte-identical copy of the
     # v0.6.17 channel siren android/app/src/main/res/raw/sos_alert.wav.
     - assets/sounds/sos_alert.wav
+    # v0.6.37: the incoming-call ringtone, played in-app by
+    # CallRingtonePlayer (lib/core/call_ringtone.dart) — a
+    # two-tone phone ring, NOT the SOS siren.
+    - assets/sounds/call_ringtone.wav
