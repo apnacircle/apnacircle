@@ -495,6 +495,15 @@ class SyncService extends ChangeNotifier {
     }
   }
 
+  /// Blank display names ('') count as missing (v0.6.34 QA) —
+  /// a blank name stored on the member node crashed the avatar
+  /// sites and showed a blank row. Null or whitespace-only
+  /// returns null so the caller falls through to the next source.
+  static String? _nonEmpty(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+
   Future<void> _writeMyMemberNode(
     String circleId,
     String role, {
@@ -505,7 +514,13 @@ class SyncService extends ChangeNotifier {
   }) async {
     final member = Member(
       id: uid!,
-      name: displayName ?? _auth.displayName ?? _auth.phoneNumber ?? 'Me',
+      // v0.6.34 QA: a blank display name ('' — not null) used to
+      // be stored as-is, and an empty member name then crashed
+      // every `name[0]` avatar site. Blank counts as missing.
+      name: _nonEmpty(displayName) ??
+          _nonEmpty(_auth.displayName) ??
+          _nonEmpty(_auth.phoneNumber) ??
+          'Me',
       // v0.6.14: the number typed at join time wins. The old
       // `phoneNumber ?? email` fallback stored an EMAIL for Gmail
       // users, which can never match a SIM call — that is why no
@@ -517,6 +532,12 @@ class SyncService extends ChangeNotifier {
       lastSeen: DateTime.now(),
       isOnline: true,
       protection: protection,
+      // v0.6.34 QA: a fresh member node used to carry an empty
+      // alerts map, so the Alerts screen showed every safety
+      // alert OFF (the defaults are ON) — and toggling one alert
+      // then published that partial map, silently turning the
+      // other defaults OFF. New nodes carry the defaults.
+      alerts: defaultAlertSettings(),
       // v0.6.27 (rules v5): the invite code is the proof that
       // this node was created by a real join/create, not by a
       // removed member's blind location publish.
@@ -794,16 +815,22 @@ class SyncService extends ChangeNotifier {
     }
   }
 
-  /// Family chat: append one message to the circle.
-  Future<void> sendChatMessage(String circleId, ChatMessage msg) async {
-    if (!isAvailable) return;
+  /// Family chat: append one message to the circle. Returns true
+  /// only when the write landed (v0.6.34 QA): the chat screen
+  /// restores the typed text + says so when it returns false,
+  /// instead of the message silently never appearing. A pending
+  /// offline write keeps its future open (no false alarm).
+  Future<bool> sendChatMessage(String circleId, ChatMessage msg) async {
+    if (!isAvailable) return false;
     try {
       await _root
           .child(FirebaseConfig.circleChatPath(circleId))
           .push()
           .set(msg.toJson());
+      return true;
     } catch (e) {
       debugPrint('ApnaCircle: sendChatMessage failed ($e)');
+      return false;
     }
   }
 
