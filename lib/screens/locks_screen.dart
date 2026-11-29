@@ -34,6 +34,124 @@ import 'pin_gate_dialog.dart';
 /// back whenever this screen opens. Before, they only did a local
 /// setState: they were never saved or sent anywhere, so they did
 /// nothing and reset whenever the screen was rebuilt.
+/// v0.6.34 — App Lock service status as ONE compact row (fault #6a).
+///
+/// Root cause: the old `_serviceStatusCard` always built a full
+/// Card — 16pt bold title row + an explanatory note + (when OFF)
+/// a full-width Enable button + the "Every child's phone needs
+/// this ON…" footer — about four rows tall even when the service
+/// was ON and there was nothing to do. The note and footer are
+/// dropped: the ON line needs no explanation, and the OFF row's
+/// title ("App Lock is OFF on this phone") IS the warning, with
+/// the Enable button right beside it.
+/// * ON -> one tiny green line (+ a small re-check icon).
+/// * OFF -> one compact red row: warning text + Enable button.
+/// * still checking (null) -> one tiny grey line.
+enum AppLockServiceCardMode { checking, on, off }
+
+/// Pure state for [AppLockServiceCard] — unit-tested
+/// (test/v0634_cards_test.dart).
+AppLockServiceCardMode appLockServiceCardMode(bool? serviceOn) =>
+    serviceOn == null
+        ? AppLockServiceCardMode.checking
+        : serviceOn
+            ? AppLockServiceCardMode.on
+            : AppLockServiceCardMode.off;
+
+/// One-row App Lock service status (v0.6.34). Pure UI: the state
+/// and callbacks come from the caller, so it is unit-testable
+/// without the native service. The language lookup falls back to
+/// English when no [LanguageService] is provided (unit tests).
+class AppLockServiceCard extends StatelessWidget {
+  const AppLockServiceCard({
+    super.key,
+    required this.serviceOn,
+    required this.onRefresh,
+    required this.onEnable,
+  });
+
+  /// null = still checking whether the service is enabled.
+  final bool? serviceOn;
+
+  /// Re-checks the service state now.
+  final VoidCallback onRefresh;
+
+  /// Opens Settings → Accessibility so the user can enable it.
+  final VoidCallback onEnable;
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.watch<LanguageService?>();
+    final isUrdu = lang?.isUrdu ?? false;
+    String t(String key) => tr(isUrdu, key);
+    final mode = appLockServiceCardMode(serviceOn);
+    return Container(
+      width: double.infinity,
+      color: mode == AppLockServiceCardMode.checking
+          ? Colors.grey.shade100
+          : mode == AppLockServiceCardMode.on
+              ? Colors.green.shade50
+              : Colors.red.shade50,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
+        children: [
+          Icon(
+            mode == AppLockServiceCardMode.checking
+                ? Icons.help_outline
+                : mode == AppLockServiceCardMode.on
+                    ? Icons.check_circle
+                    : Icons.warning_amber,
+            color: mode == AppLockServiceCardMode.checking
+                ? Colors.grey
+                : mode == AppLockServiceCardMode.on
+                    ? Colors.green
+                    : Colors.red,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              mode == AppLockServiceCardMode.checking
+                  ? t('scr_lockChecking')
+                  : mode == AppLockServiceCardMode.on
+                      ? t('scr_lockOn')
+                      : t('scr_lockOff'),
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+          if (mode == AppLockServiceCardMode.off)
+            FilledButton(
+              onPressed: onEnable,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                t('scr_lockEnable'),
+                style: const TextStyle(fontSize: 13),
+              ),
+            )
+          else
+            // Small tap target on purpose: a full IconButton
+            // forces a 48px minimum and would double this
+            // one-line card's height back to ~60px.
+            Tooltip(
+              message: t('scr_lockCheckAgain'),
+              child: GestureDetector(
+                onTap: onRefresh,
+                child: const Padding(
+                  padding: EdgeInsets.all(5),
+                  child: Icon(Icons.refresh, size: 18),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class LocksScreen extends StatefulWidget {
   const LocksScreen({super.key});
   @override
@@ -122,6 +240,13 @@ class _LocksScreenState extends State<LocksScreen>
       // Child side: listen to MY locks and enforce them live.
       if (_remoteSubscribed) return;
       _remoteSubscribed = true;
+      // v0.6.34 QA: the target was left null on a child's phone,
+      // so _publishLocks() was a no-op — a switch/app toggle the
+      // child made (behind the parent PIN) applied locally and
+      // then silently reverted on the next remote event or
+      // reopen. My own uid IS my target: toggles now publish to
+      // my own locks node like the parent's do.
+      _targetMemberId = sync.uid;
       sync.subscribeLocks(circleId, sync.uid!, (incoming) {
         if (!mounted) return;
         setState(() {
@@ -476,6 +601,7 @@ class _LocksScreenState extends State<LocksScreen>
     final window = app.window ?? TimeWindow.workday8to2;
     final now = DateTime.now();
     final active = app.isLockedAt(now);
+    final nextStart = window.nextStartAfter(now);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -529,10 +655,14 @@ class _LocksScreenState extends State<LocksScreen>
           style: const TextStyle(fontSize: 12),
         ),
         Text(
-          window.nextStartAfter(now) == null
+          // v0.6.34 QA: this used to print the raw DateTime
+          // ("2026-11-30 08:00:00.000") to the user. "Mon 08:00"
+          // is what the string promises.
+          nextStart == null
               ? ''
               : tf('scr_lockNextLock', {
-                  'time': window.nextStartAfter(now).toString(),
+                  'time':
+                      '${TimeWindow.dayShort(nextStart.weekday, isUrdu: isUrdu)} ${TimeWindow.formatMinutes(nextStart.hour * 60 + nextStart.minute)}',
                 }),
           style: const TextStyle(fontSize: 12, color: Colors.grey),
         ),
@@ -545,83 +675,16 @@ class _LocksScreenState extends State<LocksScreen>
   /// parent could set locks that silently did nothing on the
   /// child's phone. The button opens Settings → Accessibility —
   /// only the user's own tap there can turn the service on.
-  Widget _serviceStatusCard() {
-    final lang = context.watch<LanguageService>();
-    String t(String key) => tr(lang.isUrdu, key);
-    final on = _serviceOn;
-    final isOn = on == true;
-    return Card(
-      color: on == null
-          ? null
-          : isOn
-              ? Colors.green.shade50
-              : Colors.red.shade50,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  on == null
-                      ? Icons.help_outline
-                      : isOn
-                          ? Icons.check_circle
-                          : Icons.warning_amber,
-                  color: on == null
-                      ? Colors.grey
-                      : isOn
-                          ? Colors.green
-                          : Colors.red,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    on == null
-                        ? t('scr_lockChecking')
-                        : isOn
-                            ? t('scr_lockOn')
-                            : t('scr_lockOff'),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.refresh),
-                  tooltip: t('scr_lockCheckAgain'),
-                  onPressed: _checkService,
-                ),
-              ],
-            ),
-            Text(
-              on == null
-                  ? ''
-                  : isOn
-                      ? t('scr_lockBlockedNote')
-                      : t('scr_lockNotBlockedNote'),
-            ),
-            if (on == false) ...[
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: () async {
-                  await AppLockService.openAccessibilitySettings();
-                },
-                child: Text(t('scr_lockEnable')),
-              ),
-            ],
-            const SizedBox(height: 4),
-            Text(
-              t('scr_lockEveryChild'),
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  /// v0.6.34: the status is one compact row now (see
+  /// [AppLockServiceCard]) — the old full Card with its note +
+  /// footer took ~4 rows even when the service was ON.
+  Widget _serviceStatusCard() => AppLockServiceCard(
+        serviceOn: _serviceOn,
+        onRefresh: _checkService,
+        onEnable: () async {
+          await AppLockService.openAccessibilitySettings();
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -633,14 +696,26 @@ class _LocksScreenState extends State<LocksScreen>
     final targets = family.members
         .where((m) => !m.isParent && m.id != sync.uid)
         .toList();
+    // v0.6.34 QA: the dropdown's value must be one of its items —
+    // when the target member was removed from the circle, the
+    // stale _targetMemberId made Flutter throw ("There should be
+    // exactly one item with [DropdownButton]'s value"). A stale
+    // target counts as no target, and the first member is
+    // picked again below.
+    final effectiveTarget = _targetMemberId != null &&
+            targets.any((m) => m.id == _targetMemberId)
+        ? _targetMemberId
+        : null;
     // Members may arrive after the first frame (RTDB) — pick the
     // default target once they are here.
     if (sync.isAvailable &&
         amAdmin &&
         targets.isNotEmpty &&
-        _targetMemberId == null) {
+        effectiveTarget == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _targetMemberId == null) {
+        if (mounted &&
+            (_targetMemberId == null ||
+                !targets.any((m) => m.id == _targetMemberId))) {
           _loadTargetLocks(targets.first.id);
         }
       });
@@ -656,7 +731,7 @@ class _LocksScreenState extends State<LocksScreen>
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           DropdownButton<String>(
-            value: _targetMemberId,
+            value: effectiveTarget,
             isExpanded: true,
             items: [
               for (final m in targets)
@@ -671,7 +746,7 @@ class _LocksScreenState extends State<LocksScreen>
             style: const TextStyle(fontSize: 12, color: Colors.grey),
           ),
           const Divider(),
-          if (_targetMemberId != null) ...[
+          if (effectiveTarget != null) ...[
             Text(
               t('scr_lockCallDistance'),
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
