@@ -377,6 +377,10 @@ class _FakeJoinRequests extends JoinRequestService {
   final List<String> approved = [];
   final List<String> denied = [];
 
+  /// Roles the parent chose on Allow (v0.6.35), as
+  /// 'circle:uid:role' — parallel to [approved].
+  final List<String> approvedRoles = [];
+
   void setSeeded(List<JoinRequest> reqs) {
     _seeded = List.of(reqs);
     notifyListeners();
@@ -394,8 +398,13 @@ class _FakeJoinRequests extends JoinRequestService {
   }
 
   @override
-  Future<bool> approve(String circleId, String uid) async {
+  Future<bool> approve(
+    String circleId,
+    String uid, {
+    String role = 'child',
+  }) async {
     approved.add('$circleId:$uid');
+    approvedRoles.add('$circleId:$uid:$role');
     _seeded.removeWhere((r) => r.circleId == circleId && r.uid == uid);
     notifyListeners();
     return true;
