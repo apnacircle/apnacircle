@@ -51,6 +51,16 @@ class JoinRequest {
   final String? reason;
   final int? decidedAtMs;
 
+  /// The role the joiner asked for (v0.6.35). Request-path
+  /// joiners are children by onboarding definition, so this is
+  /// 'child' today; null on requests written before v0.6.35.
+  /// The parent sees it as the proposed role and may change it.
+  final String? role;
+
+  /// The role the PARENT chose at approval (v0.6.35). Written by
+  /// approve(); the child's phone joins with this role.
+  final String? approvedRole;
+
   const JoinRequest({
     required this.circleId,
     required this.uid,
@@ -62,6 +72,8 @@ class JoinRequest {
     this.status = JoinRequestStatus.pending,
     this.reason,
     this.decidedAtMs,
+    this.role,
+    this.approvedRole,
   });
 
   Map<String, dynamic> toMap() => {
@@ -73,6 +85,8 @@ class JoinRequest {
         'status': status.name,
         if (reason != null) 'reason': reason,
         if (decidedAtMs != null) 'decidedAtMs': decidedAtMs,
+        if (role != null) 'role': role,
+        if (approvedRole != null) 'approvedRole': approvedRole,
       };
 
   static JoinRequest? fromMap(
@@ -95,6 +109,8 @@ class JoinRequest {
     }
     final reason = raw['reason'];
     final decidedAtMs = raw['decidedAtMs'];
+    final role = raw['role'];
+    final approvedRole = raw['approvedRole'];
     return JoinRequest(
       circleId: circleId,
       uid: uid,
@@ -106,6 +122,27 @@ class JoinRequest {
       status: joinRequestStatusFromString(raw['status'] as String?),
       reason: reason is String ? reason : null,
       decidedAtMs: decidedAtMs is int ? decidedAtMs : null,
+      role: role is String ? role : null,
+      approvedRole: approvedRole is String ? approvedRole : null,
     );
   }
 }
+
+/// Normalise any role string to 'child' / 'member' / 'elderly'
+/// (v0.6.35): anything unknown — including null, so a request
+/// written before roles existed — becomes 'child'.
+String normalizeJoinRole(String? role) => switch (role) {
+      'member' => 'member',
+      'elderly' => 'elderly',
+      _ => 'child',
+    };
+
+/// The role a request proposes (v0.6.35): the joiner's own
+/// choice, 'child' when the request carries none.
+String joinRequestProposedRole(JoinRequest req) =>
+    normalizeJoinRole(req.role);
+
+/// The role a joiner ends up with (v0.6.35): the parent's choice
+/// on approval, else the proposal, else 'child'.
+String joinRequestApprovedRole(JoinRequest req) =>
+    normalizeJoinRole(req.approvedRole ?? req.role);
