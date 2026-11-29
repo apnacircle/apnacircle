@@ -348,10 +348,20 @@ class FamilyService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Parent-only: change one alert for one member. The caller (UI)
-  /// must already have verified the parent PIN — see AlertsScreen.
+  /// Change one alert for one member. The caller (UI) must already
+  /// have verified the parent PIN — see AlertsScreen — EXCEPT for
+  /// a member changing their OWN alerts (v0.6.35: no PIN needed).
   /// In synced mode the change is pushed to RTDB, so the member's
   /// phone gets it live.
+  ///
+  /// v0.6.35 — a member owns their own alerts: a change to a
+  /// MEMBER's alerts is accepted only from that member's own
+  /// phone (memberId == my id). A parent-driven change to a
+  /// member's alerts is REFUSED here, so it never lands locally
+  /// and is never published — defense in depth, since the UI
+  /// never offers it either. A child's alerts stay
+  /// parent-controlled: the PIN gate in AlertsScreen is the
+  /// control, so child targets are still accepted here.
   ///
   /// v0.6.9 — the toggle used to flip back OFF by itself: the
   /// publish was fire-and-forget, and the members refresh (below)
@@ -361,6 +371,15 @@ class FamilyService extends ChangeNotifier {
   void setAlert(String memberId, AlertType type, bool value) {
     final i = _members.indexWhere((m) => m.id == memberId);
     if (i < 0) return;
+    // v0.6.35: refuse a parent-driven change to a member's
+    // alerts — only the member themself, on their own phone,
+    // may change them. A refused write never lands locally and
+    // is never published.
+    final target = _members[i];
+    if (target.role == 'member') {
+      final selfId = myId;
+      if (selfId == null || selfId != memberId) return;
+    }
     // v0.6.34 QA: start from the defaults, not from the stored
     // map — a fresh member's map is empty, so toggling ONE alert
     // used to publish a partial map ({sos: true}) and silently
