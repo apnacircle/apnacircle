@@ -19,9 +19,12 @@ void main() {
       endMinutes: 6 * 60,
       days: {1, 2, 3, 4, 5},
     );
+    // v0.6.33: LockedApp defaults to unlocked — lock it explicitly
+    // here, these tests pin the window logic for a locked app.
     const app = LockedApp(
       name: 'PUBG',
       packageName: 'com.tencent.ig',
+      locked: true,
       mode: LockMode.time,
       window: overnight,
     );
@@ -63,10 +66,12 @@ void main() {
         const LockedApp(
           name: 'YouTube',
           packageName: 'com.google.android.youtube',
+          locked: true,
         ),
         const LockedApp(
           name: 'PUBG',
           packageName: 'com.tencent.ig',
+          locked: true,
           mode: LockMode.time,
           window: TimeWindow.workday8to2,
         ),
@@ -147,10 +152,15 @@ void main() {
     test('applyLocks sends the full schedule to native code', () async {
       await mockNative(applyResult: true);
       const apps = [
-        LockedApp(name: 'YouTube', packageName: 'com.google.android.youtube'),
+        LockedApp(
+          name: 'YouTube',
+          packageName: 'com.google.android.youtube',
+          locked: true,
+        ),
         LockedApp(
           name: 'PUBG',
           packageName: 'com.tencent.ig',
+          locked: true,
           mode: LockMode.time,
           window: TimeWindow.workday8to2,
         ),
