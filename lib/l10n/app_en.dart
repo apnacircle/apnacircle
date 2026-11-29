@@ -101,6 +101,8 @@ const Map<String, String> enStrings = {
   'signInAgainFirst': 'Sign in again first, then delete the account.',
   'delete': 'Delete',
   'cancel': 'Cancel',
+  // v0.6.38: the office hours editor's Save button (was rendering the raw key 'save').
+  'save': 'Save',
   // Play Billing (v0.5).
   'billingNotAvailable':
       'Google Play Billing is not available on this device.',
@@ -798,4 +800,7 @@ const Map<String, String> enStrings = {
   'office_workingDays': 'Working days',
   'office_editorNote':
       'Changing the hours asks every worker to agree again.',
+  // v0.6.38: PIN gate on setting/changing the office hours.
+  'office_pinTitle': 'Parent PIN — office hours',
+  'office_pinWrong': 'Wrong PIN — office hours were not changed.',
 };
