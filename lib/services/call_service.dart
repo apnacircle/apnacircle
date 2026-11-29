@@ -119,6 +119,32 @@ class CallService extends ChangeNotifier {
   final Map<String, Set<String>> _addedCandidates = {};
   Timer? _ringTimer;
 
+  /// My uid, for the call screen (the outgoing title must exclude
+  /// me — see outgoingTitleUids in call_signaling.dart).
+  String? get myUid => _myUid;
+
+  /// The circle the calls listeners are attached to. FamilyService
+  /// notifies on every location / battery / alert update (live
+  /// location streams in constantly), and _onFamilyChanged used to
+  /// tear the calls listeners down and rebuild them on EVERY such
+  /// notification — any offer / answer / ICE candidate written in
+  /// the gap was missed, and the re-subscribe's onChildAdded replay
+  /// was dropped, so a call could sit "connected" with no media
+  /// either way (v0.6.34 faults #1/#2). The listeners now move
+  /// only when the circle itself changes.
+  String? _listeningCircleId;
+
+  /// Peer uids with an offer/answer currently being built.
+  /// _offerTo / _answerOffer are async and are called from several
+  /// places at once (startCall, answerCall, the mesh loop, the
+  /// reconcile path); the _peerConnections guard is only checked
+  /// before the first await, so two concurrent calls for the same
+  /// peer both passed it and built two peer connections — two
+  /// answers (last write wins) and interleaved ICE candidates.
+  /// This set is checked synchronously, so the second concurrent
+  /// build is refused before any await runs.
+  final Set<String> _connectingPeers = {};
+
   // --- Listening -------------------------------------------------
 
   void _onFamilyChanged() {
@@ -127,12 +153,30 @@ class CallService extends ChangeNotifier {
   }
 
   void _listenToCalls() {
+    final circleId = _circleId;
+    if (circleId == null || !_family.isSynced) {
+      // No circle to listen to — drop any stale subscriptions.
+      if (_listeningCircleId != null) {
+        for (final s in _subs) {
+          unawaited(s.cancel());
+        }
+        _subs.clear();
+        _listeningCircleId = null;
+      }
+      return;
+    }
+    // v0.6.34: FamilyService notifies on every location / battery
+    // / alert update, and this runs on every notification — but
+    // re-subscribing the calls listeners on each one cancels the
+    // stream mid-call-setup and swallows signaling written in the
+    // gap (faults #1/#2: a call that looks connected with no
+    // media). Only move the listeners when the circle changes.
+    if (_listeningCircleId == circleId) return;
     for (final s in _subs) {
       unawaited(s.cancel());
     }
     _subs.clear();
-    final circleId = _circleId;
-    if (circleId == null || !_family.isSynced) return;
+    _listeningCircleId = circleId;
     final callsRef = _root.child(FirebaseConfig.circleCallsPath(circleId));
     _subs.add(
       callsRef.onChildAdded.listen((event) {
@@ -151,6 +195,15 @@ class CallService extends ChangeNotifier {
     if (call == null) return;
     final myUid = _myUid;
     if (myUid == null) return;
+    // v0.6.34: a re-subscribe replays the call I am already in
+    // (onChildAdded fires for existing children) — the offer /
+    // answer / ICE in that snapshot must be reconciled, not
+    // dropped. Dropping it is what left calls "connected" with no
+    // media (faults #1/#2).
+    if (_activeCall?.id == call.id) {
+      unawaited(_reconcileSignaling(call, snapshot));
+      return;
+    }
     // My own outgoing call: tracked by startCall, not as incoming.
     if (call.from == myUid) return;
     // A ringing call for me, fresh enough, while I am free.
@@ -189,7 +242,7 @@ class CallService extends ChangeNotifier {
     // and they offered too, we would build two connections).
     for (final uid in call.joinedUids) {
       if (uid == myUid) continue;
-      if (myUid.compareTo(uid) >= 0) continue;
+      if (!shouldOfferTo(myUid, uid)) continue;
       if (_peerConnections.containsKey(uid)) continue;
       unawaited(_offerTo(uid));
     }
@@ -357,7 +410,7 @@ class CallService extends ChangeNotifier {
     // mine (the smaller uid offers — see _onCallChanged; a callee
     // with a smaller uid offers to ME when they join).
     for (final m in others) {
-      if (myUid.compareTo(m.id) < 0) {
+      if (shouldOfferTo(myUid, m.id)) {
         await _offerTo(m.id);
       }
     }
@@ -412,7 +465,7 @@ class CallService extends ChangeNotifier {
     // others offer to me when they see me join).
     for (final uid in call.joinedUids) {
       if (uid == myUid) continue;
-      if (myUid.compareTo(uid) >= 0) continue;
+      if (!shouldOfferTo(myUid, uid)) continue;
       if (_peerConnections.containsKey(uid)) continue;
       unawaited(_offerTo(uid));
     }
@@ -468,12 +521,18 @@ class CallService extends ChangeNotifier {
     _isMuted = false;
     _isCameraOff = false;
     _isSpeakerOn = false;
+    // v0.6.34: hand the speaker back — a video call turns it on
+    // at the start, so a call that ends must not leave it on.
+    try {
+      await Helper.setSpeakerphoneOn(false);
+    } catch (_) {}
     for (final pc in _peerConnections.values) {
       try {
         await pc.close();
       } catch (_) {}
     }
     _peerConnections.clear();
+    _connectingPeers.clear();
     _appliedAnswers.clear();
     _addedCandidates.clear();
     _remoteStreams.clear();
@@ -487,6 +546,12 @@ class CallService extends ChangeNotifier {
     final call = _activeCall;
     if (call == null) return;
     if (_peerConnections.containsKey(peerUid)) return;
+    // v0.6.34: synchronous guard — two concurrent offers for the
+    // same peer (startCall + the mesh loop, or a re-fired
+    // snapshot) used to both pass the containsKey check before
+    // either insert ran, building two peer connections whose
+    // answers fought and whose ICE interleaved.
+    if (!_connectingPeers.add(peerUid)) return;
     try {
       final pc = await _createPeerConnection(peerUid);
       final offer = await pc.createOffer();
@@ -499,7 +564,14 @@ class CallService extends ChangeNotifier {
             ),
           );
     } catch (_) {
-      // The peer may have left already — ignore.
+      // The peer may have left already — ignore. A failed build
+      // must not block the peer forever: drop the guard and any
+      // half-built connection so a later offer can retry.
+      _connectingPeers.remove(peerUid);
+      final pc = _peerConnections.remove(peerUid);
+      try {
+        await pc?.close();
+      } catch (_) {}
     }
   }
 
@@ -509,6 +581,10 @@ class CallService extends ChangeNotifier {
     String senderUid,
   ) async {
     if (_peerConnections.containsKey(senderUid)) return;
+    // v0.6.34: same synchronous guard as _offerTo — the direct
+    // read in answerCall and the listener reconcile path run
+    // concurrently and used to build two connections for one peer.
+    if (!_connectingPeers.add(senderUid)) return;
     try {
       final pc = await _createPeerConnection(senderUid);
       await pc.setRemoteDescription(
@@ -520,7 +596,13 @@ class CallService extends ChangeNotifier {
             sdpPayload(sdp: answer.sdp ?? '', type: answer.type ?? 'answer'),
           );
     } catch (_) {
-      // The caller may have hung up — ignore.
+      // The caller may have hung up — ignore. Drop the guard and
+      // any half-built connection so a later offer can retry.
+      _connectingPeers.remove(senderUid);
+      final pc = _peerConnections.remove(senderUid);
+      try {
+        await pc?.close();
+      } catch (_) {}
     }
   }
 
@@ -604,6 +686,19 @@ class CallService extends ChangeNotifier {
             : false,
       });
       _localStream = stream;
+      // v0.6.34 (fault #1): a video call starts on the speaker —
+      // a call the user cannot hear because the phone is not at
+      // their ear reads as "no audio". An audio call starts on
+      // the earpiece, as usual. The in-call Speaker button still
+      // toggles it either way.
+      _isSpeakerOn = speakerphoneDefaultFor(type);
+      if (_isSpeakerOn) {
+        try {
+          await Helper.setSpeakerphoneOn(true);
+        } catch (_) {
+          // Some devices have no speakerphone toggle — ignore.
+        }
+      }
       return null;
     } catch (_) {
       return tr(
