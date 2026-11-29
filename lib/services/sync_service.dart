@@ -74,6 +74,14 @@ import 'pin_service.dart';
 /// The database URL comes from google-services.json (created in
 /// the Firebase console, region asia-southeast1); no key or URL is
 /// hard-coded here.
+/// v0.6.35 — publish guard for [SyncService.publishLocks], kept
+/// pure so it is unit-testable without Firebase: locks may be
+/// published ONLY for a 'child' target. A member, elderly or
+/// parent target — or an unknown (null) role — is refused. The
+/// Locks screen passes the target member's role from the member
+/// list; [publishLocks] fails closed when it is not 'child'.
+bool canPublishLocksForRole(String? targetRole) => targetRole == 'child';
+
 class SyncService extends ChangeNotifier {
   SyncService(this._auth);
 
@@ -798,11 +806,18 @@ class SyncService extends ChangeNotifier {
   /// (Location Lock, Internet-off alert) were never saved anywhere.
   /// Returns true only when the write landed, so callers can retry
   /// a publish that never arrived.
+  /// v0.6.35: ONLY a 'child' may be a lock target — [targetRole]
+  /// is the target member's role in this circle, and the publish
+  /// is REFUSED (false, nothing written) for any other role or
+  /// for an unknown role. Fail closed: callers must know the
+  /// target is a child before publishing.
   Future<bool> publishLocks(
     String circleId,
     String memberId,
-    LockSettings settings,
-  ) async {
+    LockSettings settings, {
+    String? targetRole,
+  }) async {
+    if (!canPublishLocksForRole(targetRole)) return false;
     if (!isAvailable) return false;
     try {
       await _root
