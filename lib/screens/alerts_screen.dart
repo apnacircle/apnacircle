@@ -25,7 +25,13 @@ class AlertsScreen extends StatelessWidget {
     String tf(String key, [Map<String, Object> args = const {}]) =>
         trf(isUrdu, key, args);
     final family = context.watch<FamilyService>();
-    final member = family.me;
+    // v0.6.34 QA: this used to read `family.me` — the FIRST
+    // member in list order — which in synced mode is whoever's
+    // uid sorts first, NOT me. The screen then showed (and the
+    // switches changed) ANOTHER member's alerts. `myMember` is
+    // looked up by my uid; null (synced, my node not loaded yet)
+    // shows the empty state instead of someone else's switches.
+    final member = family.myMember;
     if (member == null) {
       return Center(child: Text(t('scr_alertsNoMembers')));
     }
@@ -48,7 +54,14 @@ class AlertsScreen extends StatelessWidget {
             subtitle: type.hint(isUrdu: isUrdu) == null
                 ? null
                 : Text(type.hint(isUrdu: isUrdu)!),
-            value: member.alerts[type] ?? false,
+            // v0.6.34 QA: a missing key is the DEFAULT, not OFF
+            // — a fresh member's alerts map is empty, and the
+            // safety alerts default ON. Showing OFF (and then
+            // publishing that OFF on the next toggle) lied about
+            // the real state.
+            value: member.alerts[type] ??
+                defaultAlertSettings()[type] ??
+                false,
             onChanged: (value) {
               // v0.6.21: SOS by SMS is independent — no PIN, so
               // any member can activate it in an emergency.
