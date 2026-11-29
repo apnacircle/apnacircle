@@ -6,11 +6,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../core/call_ringtone.dart';
 import '../core/call_signaling.dart';
 import '../l10n/strings.dart';
 import '../models/member.dart';
 import 'family_service.dart';
 import 'firebase_config.dart';
+import 'office_hours_service.dart';
 import 'sync_service.dart';
 
 /// Audio + video calls between circle members (v0.6.21).
@@ -29,10 +31,42 @@ import 'sync_service.dart';
 /// * No TURN relay — Google's free public STUN only. Phones
 ///   behind strict NATs may fail to connect.
 /// * No ringing while the receiver's app is fully killed — the
-///   incoming call is only heard while the app runs (open or
-///   background with the location service alive).
+///   in-app ringtone (v0.6.37) only rings while the app runs
+///   (open or background with the location service alive); a
+///   killed app still gets only the notification-channel siren.
 /// * A call needs internet on BOTH phones; offline, startCall
 ///   returns an error string instead of starting.
+///
+/// v0.6.37 call fixes (faults re-reported 29 Nov 2026, after the
+/// v0.6.34 fix was never verified live on two phones):
+/// * Fault #3 (no ringing): there was NO in-app ringtone at all
+///   — only a one-shot 3-second notification siren. The incoming
+///   call now rings in-app (CallRingtonePlayer, a two-tone phone
+///   ring — NOT the SOS siren) from the moment the incoming
+///   screen appears until accept / decline / timeout / end.
+/// * Faults #1/#2 (no audio, receiver's camera never on): the
+///   flow was correct only when every signal arrived in order.
+///   Two real loss points: (a) `_onCallChanged` dropped EVERY
+///   snapshot of a call I had not answered yet (`_activeCall ==
+///   null` → early return), so ICE candidates the caller
+///   gathered before I tapped Accept were lost — and (b)
+///   `_reconcileSignaling` dropped candidates whose peer
+///   connection did not exist yet (`pc == null → continue`) with
+///   no retry unless another snapshot happened to arrive. A
+///   connection built without the other side's candidates can
+///   never complete ICE — a call that looks connected with no
+///   media, or one-way media. Both are fixed by BUFFERING:
+///   candidates (and answers) for a peer with no connection yet
+///   are held and drained the moment the connection is built,
+///   and an incoming call's signaling is reconciled into those
+///   buffers instead of dropped. A peer connection is also never
+///   built without local media any more (it used to silently
+///   build a trackless connection), and a dead ICE connection
+///   gets one offerer-side ICE restart.
+/// * The callee now also gets the caller's 60-second ring
+///   timeout: a ringing call nobody answers ends on the callee's
+///   side too (before, it rang forever if the caller's phone
+///   died mid-ring).
 ///
 /// The UI ([CallScreen]) reads this service through Provider and
 /// rebuilds on [notifyListeners]; the Home screen subscribes to
@@ -43,7 +77,10 @@ class CallService extends ChangeNotifier {
   CallService({
     required FamilyService family,
     this.onIncomingCall,
-  }) : _family = family {
+    this.officeHours,
+    CallRingtonePlayer? ringtonePlayer,
+  })  : _family = family,
+        _ringtonePlayer = ringtonePlayer ?? CallRingtonePlayer() {
     _family.addListener(_onFamilyChanged);
     _listenToCalls();
   }
@@ -53,6 +90,31 @@ class CallService extends ChangeNotifier {
   /// Fired (once per call) when a ringing call arrives for me —
   /// main.dart wires it to the loud incoming-call notification.
   final Future<void> Function(CallInfo call)? onIncomingCall;
+
+  /// Office hours (v0.6.37, optional): when the active circle is
+  /// an office circle and the hours are closed, calls in that
+  /// circle are refused — startCall returns an error, answerCall
+  /// returns an error, and an incoming call is never registered
+  /// (a stale client could still write the node — the callee
+  /// simply ignores it). Null in tests / contexts without it.
+  final OfficeHoursService? officeHours;
+
+  /// True when calls are closed in the active circle right now
+  /// (office circle outside its hours). Family circles are
+  /// never closed.
+  bool get _callsClosedNow {
+    final o = officeHours;
+    if (o == null) return false;
+    return o.isOffice && !o.isOpen();
+  }
+
+  /// The in-app incoming-call ringtone (v0.6.37, fault #3).
+  /// Injectable so tests can use a fake player.
+  final CallRingtonePlayer _ringtonePlayer;
+
+  /// True while the incoming-call ringtone is ringing (the call
+  /// screen can show it; tests can assert the wiring).
+  bool get isRinging => _ringtonePlayer.isRinging;
 
   DatabaseReference get _root => FirebaseDatabase.instanceFor(
         app: Firebase.app(),
@@ -115,9 +177,60 @@ class CallService extends ChangeNotifier {
       : DateTime.now().difference(_activeSince!);
 
   final Map<String, RTCPeerConnection> _peerConnections = {};
-  final Set<String> _appliedAnswers = {};
+
+  /// Answers already applied, by peer uid → the SDP that was
+  /// applied. A FRESH answer (a different SDP — the other side
+  /// re-answered after an ICE restart) must still be applied,
+  /// so the value, not just the key, is compared.
+  final Map<String, String> _appliedAnswers = {};
+
+  /// Offers already answered, by peer uid → the offer SDP that
+  /// was answered. Same rule as answers: a fresh offer (ICE
+  /// restart) with a different SDP is re-answered on the same
+  /// peer connection instead of ignored.
+  final Map<String, String> _appliedOffers = {};
+
   final Map<String, Set<String>> _addedCandidates = {};
+
+  /// v0.6.37 (faults #1/#2): ICE candidates for a peer whose
+  /// connection does not exist yet are BUFFERED here instead of
+  /// dropped — they are drained into the connection the moment
+  /// it is built (see _drainPendingFor). Each entry keeps its
+  /// node key so a re-fired snapshot never queues a duplicate.
+  final Map<String, List<({String candidate, String? sdpMid, int? sdpMLineIndex, String key})>>
+      _pendingCandidates = {};
+
+  /// v0.6.37: same buffering for answers whose connection does
+  /// not exist yet (latest answer per peer wins).
+  final Map<String, ({String sdp, String type})> _pendingAnswers = {};
+
+  /// Last known ICE connection state per peer (v0.6.37): the
+  /// call screen shows "Connecting…" until one peer is
+  /// connected, and a disconnected/failed state triggers one
+  /// offerer-side ICE restart per peer (see _iceRestarted).
+  final Map<String, RTCIceConnectionState> _iceStates = {};
+  final Set<String> _iceRestarted = {};
+
+  /// True when at least one peer connection is ICE-connected.
+  bool get isAnyPeerConnected => _iceStates.values.any(
+        (s) =>
+            s == RTCIceConnectionState.RTCIceConnectionStateConnected ||
+            s == RTCIceConnectionState.RTCIceConnectionStateCompleted,
+      );
+
+  /// True while a call is up but no peer is ICE-connected yet —
+  /// the call screen shows "Connecting…" so a silent dead call
+  /// never looks like a live one.
+  bool get isConnecting => _activeCall != null && !isAnyPeerConnected;
+
   Timer? _ringTimer;
+
+  /// v0.6.37: the callee-side ring timeout. The caller ends an
+  /// unanswered call after 60 s (see _ringTimer), but the callee
+  /// used to ring FOREVER when the caller's phone died mid-ring
+  /// (no 'ended' ever arrived). Now the callee also stops after
+  /// 60 s.
+  Timer? _incomingTimeoutTimer;
 
   /// My uid, for the call screen (the outgoing title must exclude
   /// me — see outgoingTitleUids in call_signaling.dart).
@@ -212,10 +325,62 @@ class CallService extends ChangeNotifier {
       return;
     }
     if (_activeCall != null || _incomingCall != null) return;
+    // v0.6.37: an office circle that is closed takes NO calls —
+    // a stale client on the caller's side could still write the
+    // node; the callee simply never registers it, so no screen
+    // appears and no ringtone plays.
+    if (_callsClosedNow) return;
     _incomingCall = call;
     _incomingController.add(call);
+    // v0.6.37 (fault #3): RING, in the app, from the moment the
+    // incoming screen appears. Before this there was no in-app
+    // ringtone at all — only a one-shot 3-second notification
+    // siren — so the receiver never knew a call was coming.
+    unawaited(_ringtonePlayer.ring());
+    // v0.6.37: the callee-side ring timeout — a ringing call
+    // nobody answers ends here too (the caller's phone may have
+    // died mid-ring, so no 'ended' ever arrives).
+    _incomingTimeoutTimer?.cancel();
+    final callId = call.id;
+    _incomingTimeoutTimer = Timer(
+      const Duration(milliseconds: callRingTimeoutMs),
+      () {
+        if (_incomingCall?.id == callId) {
+          unawaited(_declineIncomingLocally(call));
+        }
+      },
+    );
     unawaited(onIncomingCall?.call(call));
+    // v0.6.37 (faults #1/#2): reconcile the incoming call's
+    // signaling into the pending buffers NOW — the caller has
+    // already written ICE candidates, and they must not be lost
+    // while the user decides whether to answer. Offers are NOT
+    // auto-answered here (see _reconcileSignaling: the offers
+    // branch only answers once _activeCall is set); candidates
+    // and answers are buffered and drained when the connection
+    // is built after Accept.
+    unawaited(_reconcileSignaling(call, snapshot));
     notifyListeners();
+  }
+
+  /// Decline an incoming call locally (callee-side timeout or
+  /// the caller hanging up before I answer): stop the ringtone,
+  /// clear the incoming call, and tell the caller I declined
+  /// (best effort) so their phone stops ringing for me.
+  Future<void> _declineIncomingLocally(CallInfo call) async {
+    _incomingTimeoutTimer?.cancel();
+    _incomingTimeoutTimer = null;
+    if (_incomingCall?.id != call.id) return;
+    _incomingCall = null;
+    await _ringtonePlayer.stop();
+    notifyListeners();
+    final myUid = _myUid;
+    if (myUid == null) return;
+    try {
+      await _callRef(call).child('participants').child(myUid).set('declined');
+    } catch (_) {
+      // Best effort — clearing locally is what matters.
+    }
   }
 
   void _onCallChanged(DataSnapshot snapshot) {
@@ -228,6 +393,16 @@ class CallService extends ChangeNotifier {
       if (_activeCall?.id == call.id || _incomingCall?.id == call.id) {
         unawaited(_closeCallLocally());
       }
+      return;
+    }
+    // v0.6.37 (faults #1/#2): a snapshot of the call ringing
+    // FOR ME is still worth reconciling — its ICE candidates are
+    // buffered (offers are not auto-answered until I accept).
+    // Before this, the early return below dropped every such
+    // snapshot, so candidates the caller gathered before I
+    // tapped Accept were lost for good.
+    if (_incomingCall?.id == call.id && _activeCall?.id != call.id) {
+      unawaited(_reconcileSignaling(call, snapshot));
       return;
     }
     // Not my call — ignore.
@@ -270,8 +445,26 @@ class CallService extends ChangeNotifier {
 
   /// Apply offers / answers / ICE candidates carried by a fresh
   /// snapshot of my active call. Each item is applied once —
-  /// _appliedAnswers / _addedCandidates remember what is done,
-  /// because onChildChanged fires again for every small change.
+  /// _appliedAnswers / _appliedOffers / _addedCandidates remember
+  /// what is done, because onChildChanged fires again for every
+  /// small change.
+  ///
+  /// v0.6.37 (faults #1/#2) — two loss points closed here:
+  /// * Candidates (and answers) for a peer with NO connection
+  ///   yet are BUFFERED (_pendingCandidates / _pendingAnswers)
+  ///   and drained when the connection is built, instead of
+  ///   dropped (`pc == null → continue`). A connection built
+  ///   without the other side's candidates can never complete
+  ///   ICE — that was a call that looked connected with no
+  ///   media, or one-way media.
+  /// * Offers are answered ONLY once I am actually in the call
+  ///   (`_activeCall` set) — this method also runs for a
+  ///   still-ringing incoming call, where it must only buffer
+  ///   candidates, never auto-answer before I tap Accept.
+  ///   A FRESH offer for an existing connection (a different SDP
+  ///   — the other side's ICE restart) is re-answered on the
+  ///   same peer connection, and a fresh answer is applied the
+  ///   same way.
   Future<void> _reconcileSignaling(
     CallInfo call,
     DataSnapshot snapshot,
@@ -282,16 +475,25 @@ class CallService extends ChangeNotifier {
     if (value is! Map) return;
     final map = SyncService.asMap(value);
 
-    // An offer addressed to me: answer it. The sender is in the
-    // payload (any participant can offer me in a mesh, not just
-    // the caller); fall back to the caller for old nodes.
+    // An offer addressed to me: answer it — but only once I am
+    // in the call. The sender is in the payload (any participant
+    // can offer me in a mesh, not just the caller); fall back to
+    // the caller for old nodes.
     final offers = map['offers'];
     if (offers is Map) {
       final mine = parseSdpPayload(offers[myUid]);
       if (mine != null) {
         final sender = mine.from ?? call.from;
-        if (sender != myUid && !_peerConnections.containsKey(sender)) {
-          await _answerOffer(call, mine, sender);
+        if (sender != myUid && _activeCall?.id == call.id) {
+          if (!_peerConnections.containsKey(sender)) {
+            await _answerOffer(call, mine, sender);
+          } else if (_appliedOffers[sender] != mine.sdp) {
+            // A fresh offer on an existing connection — an ICE
+            // restart from the other side. Re-answer on the
+            // same peer connection (a new offer must never be
+            // ignored, or the restart dies silently).
+            await _reAnswerOffer(call, mine, sender);
+          }
         }
       }
     }
@@ -302,16 +504,24 @@ class CallService extends ChangeNotifier {
       for (final e in answers.entries) {
         final uid = e.key.toString();
         if (uid == myUid) continue;
-        if (_appliedAnswers.contains(uid)) continue;
         final answer = parseSdpPayload(e.value);
         if (answer == null) continue;
         final pc = _peerConnections[uid];
-        if (pc == null) continue;
+        if (pc == null) {
+          // No connection yet — buffer the latest answer; it is
+          // drained when the connection is built.
+          _pendingAnswers[uid] = (sdp: answer.sdp, type: answer.type);
+          continue;
+        }
+        // The same answer twice is a no-op; a FRESH answer
+        // (different SDP — the re-answer to my ICE restart) is
+        // applied, or the restart never completes.
+        if (_appliedAnswers[uid] == answer.sdp) continue;
         try {
           await pc.setRemoteDescription(
             RTCSessionDescription(answer.sdp, answer.type),
           );
-          _appliedAnswers.add(uid);
+          _appliedAnswers[uid] = answer.sdp;
         } catch (_) {
           // A late/duplicate answer is harmless — ignore it.
         }
@@ -324,8 +534,6 @@ class CallService extends ChangeNotifier {
       for (final e in candidates.entries) {
         final uid = e.key.toString();
         if (uid == myUid) continue;
-        final pc = _peerConnections[uid];
-        if (pc == null) continue;
         final perSender = e.value;
         if (perSender is! Map) continue;
         final seen = _addedCandidates.putIfAbsent(uid, () => <String>{});
@@ -334,6 +542,24 @@ class CallService extends ChangeNotifier {
           if (seen.contains(key)) continue;
           final parsed = parseIceCandidatePayload(c.value);
           if (parsed == null) continue;
+          final pc = _peerConnections[uid];
+          if (pc == null) {
+            // No connection yet — buffer it (dedupe by node
+            // key); it is drained when the connection is built.
+            // Dropping it here was fault #1/#2: candidates the
+            // caller gathered before I answered were lost.
+            final pending =
+                _pendingCandidates.putIfAbsent(uid, () => []);
+            if (!pending.any((p) => p.key == key)) {
+              pending.add((
+                candidate: parsed.candidate,
+                sdpMid: parsed.sdpMid,
+                sdpMLineIndex: parsed.sdpMLineIndex,
+                key: key,
+              ));
+            }
+            continue;
+          }
           try {
             await pc.addCandidate(
               RTCIceCandidate(
@@ -351,6 +577,43 @@ class CallService extends ChangeNotifier {
     }
   }
 
+  /// Drain the buffered answer + candidates for [peerUid] into a
+  /// just-built peer connection. Called from
+  /// [_createPeerConnection] the moment the connection lands in
+  /// [_peerConnections], so nothing written while it was being
+  /// built is ever lost.
+  Future<void> _drainPendingFor(
+    String peerUid,
+    RTCPeerConnection pc,
+  ) async {
+    final answer = _pendingAnswers.remove(peerUid);
+    if (answer != null && _appliedAnswers[peerUid] != answer.sdp) {
+      try {
+        await pc.setRemoteDescription(
+          RTCSessionDescription(answer.sdp, answer.type),
+        );
+        _appliedAnswers[peerUid] = answer.sdp;
+      } catch (_) {
+        // A stale buffered answer — the live reconcile path
+        // re-applies the current one on the next snapshot.
+      }
+    }
+    final pending = _pendingCandidates.remove(peerUid);
+    if (pending == null) return;
+    final seen = _addedCandidates.putIfAbsent(peerUid, () => <String>{});
+    for (final c in pending) {
+      if (seen.contains(c.key)) continue;
+      try {
+        await pc.addCandidate(
+          RTCIceCandidate(c.candidate, c.sdpMid, c.sdpMLineIndex),
+        );
+        seen.add(c.key);
+      } catch (_) {
+        // A candidate for a closed connection — ignore it.
+      }
+    }
+  }
+
   // --- Starting / answering / ending ------------------------------
 
   /// Start a call to [callees]. Returns null on success, or a
@@ -361,6 +624,10 @@ class CallService extends ChangeNotifier {
     required CallType type,
     bool isUrdu = false,
   }) async {
+    // v0.6.37: the office circle is closed — no calls in it
+    // until the next start time. (Per office circle only; a
+    // family circle is never closed.)
+    if (_callsClosedNow) return tr(isUrdu, 'office_closedCall');
     if (_activeCall != null || _incomingCall != null) {
       return tr(isUrdu, 'svc_callAlreadyInCall');
     }
@@ -431,6 +698,18 @@ class CallService extends ChangeNotifier {
   Future<String?> answerCall({bool isUrdu = false}) async {
     final call = _incomingCall;
     if (call == null) return tr(isUrdu, 'svc_callNoIncoming');
+    // v0.6.37: the office closed while the call was ringing
+    // (the close hook ends active calls; a still-ringing
+    // incoming call is refused here instead of answered).
+    if (_callsClosedNow) {
+      await _declineIncomingLocally(call);
+      return tr(isUrdu, 'office_closedCall');
+    }
+    // v0.6.37 (fault #3): stop ringing the moment I tap Accept —
+    // the ringtone must never keep playing into the call.
+    _incomingTimeoutTimer?.cancel();
+    _incomingTimeoutTimer = null;
+    await _ringtonePlayer.stop();
     final myUid = _myUid;
     if (myUid == null) return tr(isUrdu, 'svc_callNotSignedIn');
     final permError = await _ensureMediaPermissions(call.type, isUrdu: isUrdu);
@@ -456,6 +735,15 @@ class CallService extends ChangeNotifier {
           await _answerOffer(call, offer, sender);
         }
       }
+      // v0.6.37 (faults #1/#2): re-read the whole node once the
+      // connection exists and reconcile it — the caller's ICE
+      // candidates (buffered while I was still ringing) are
+      // drained into the connection here, so the call does not
+      // depend on another snapshot arriving to heal.
+      final nodeSnap = await callRef.get();
+      if (nodeSnap.value is Map) {
+        await _reconcileSignaling(_activeCall ?? call, nodeSnap);
+      }
     } catch (_) {
       // Signaling hiccup — the call may still connect via the
       // listener path; if not, the user ends it from the screen.
@@ -478,6 +766,10 @@ class CallService extends ChangeNotifier {
   Future<void> declineCall() async {
     final call = _incomingCall;
     if (call == null) return;
+    // v0.6.37 (fault #3): stop ringing the moment I decline.
+    _incomingTimeoutTimer?.cancel();
+    _incomingTimeoutTimer = null;
+    await _ringtonePlayer.stop();
     final myUid = _myUid;
     _incomingCall = null;
     notifyListeners();
@@ -515,6 +807,11 @@ class CallService extends ChangeNotifier {
   Future<void> _closeCallLocally() async {
     _ringTimer?.cancel();
     _ringTimer = null;
+    _incomingTimeoutTimer?.cancel();
+    _incomingTimeoutTimer = null;
+    // v0.6.37 (fault #3): never leave the ringtone playing past
+    // the end of a call (ended remotely, declined, timed out).
+    await _ringtonePlayer.stop();
     _incomingCall = null;
     _activeCall = null;
     _activeSince = null;
@@ -534,7 +831,12 @@ class CallService extends ChangeNotifier {
     _peerConnections.clear();
     _connectingPeers.clear();
     _appliedAnswers.clear();
+    _appliedOffers.clear();
     _addedCandidates.clear();
+    _pendingCandidates.clear();
+    _pendingAnswers.clear();
+    _iceStates.clear();
+    _iceRestarted.clear();
     _remoteStreams.clear();
     await _closeLocalMedia();
     notifyListeners();
@@ -553,6 +855,18 @@ class CallService extends ChangeNotifier {
     // answers fought and whose ICE interleaved.
     if (!_connectingPeers.add(peerUid)) return;
     try {
+      // v0.6.37 (fault #2): never build a connection without
+      // local media — open it first if it is missing (a mesh
+      // re-offer can reach here after media was closed). A
+      // connection built with no tracks sends nothing, and the
+      // other side sees a "connected" call with no video.
+      if (_localStream == null) {
+        final mediaError = await _openLocalMedia(call.type);
+        if (mediaError != null) {
+          _connectingPeers.remove(peerUid);
+          return;
+        }
+      }
       final pc = await _createPeerConnection(peerUid);
       final offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
@@ -563,6 +877,12 @@ class CallService extends ChangeNotifier {
               from: _myUid,
             ),
           );
+      // v0.6.37 (faults #1/#2): re-read the node once the
+      // connection exists — anything the peer wrote while the
+      // connection was being built (their answer, their
+      // candidates) is applied here instead of waiting for
+      // another snapshot that may never come.
+      await _reReadAndReconcile(call);
     } catch (_) {
       // The peer may have left already — ignore. A failed build
       // must not block the peer forever: drop the guard and any
@@ -586,15 +906,32 @@ class CallService extends ChangeNotifier {
     // concurrently and used to build two connections for one peer.
     if (!_connectingPeers.add(senderUid)) return;
     try {
+      // v0.6.37 (fault #2): same media guard as _offerTo — a
+      // connection answered with no local tracks sends no audio
+      // and no video, so the other side hears nothing and sees
+      // no camera. (answerCall opens media first, but the
+      // reconcile path can reach here on its own.)
+      if (_localStream == null) {
+        final mediaError = await _openLocalMedia(call.type);
+        if (mediaError != null) {
+          _connectingPeers.remove(senderUid);
+          return;
+        }
+      }
       final pc = await _createPeerConnection(senderUid);
       await pc.setRemoteDescription(
         RTCSessionDescription(offer.sdp, offer.type),
       );
+      _appliedOffers[senderUid] = offer.sdp;
       final answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       await _callRef(call).child('answers').child(_myUid!).set(
             sdpPayload(sdp: answer.sdp ?? '', type: answer.type ?? 'answer'),
           );
+      // v0.6.37 (faults #1/#2): re-read after answering — the
+      // caller's candidates written while the connection was
+      // being built are applied here.
+      await _reReadAndReconcile(call);
     } catch (_) {
       // The caller may have hung up — ignore. Drop the guard and
       // any half-built connection so a later offer can retry.
@@ -606,13 +943,95 @@ class CallService extends ChangeNotifier {
     }
   }
 
+  /// Re-answer a FRESH offer on an EXISTING peer connection —
+  /// the other side's ICE restart (v0.6.37). The offer SDP
+  /// differs from the one already answered, so it is applied on
+  /// the same connection instead of ignored (the old code only
+  /// answered offers for peers with no connection at all, which
+  /// silently killed every ICE restart).
+  Future<void> _reAnswerOffer(
+    CallInfo call,
+    ({String sdp, String type, String? from}) offer,
+    String senderUid,
+  ) async {
+    final pc = _peerConnections[senderUid];
+    if (pc == null) return;
+    try {
+      await pc.setRemoteDescription(
+        RTCSessionDescription(offer.sdp, offer.type),
+      );
+      _appliedOffers[senderUid] = offer.sdp;
+      final answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await _callRef(call).child('answers').child(_myUid!).set(
+            sdpPayload(sdp: answer.sdp ?? '', type: answer.type ?? 'answer'),
+          );
+    } catch (_) {
+      // A stale restart offer — the connection keeps running on
+      // its current description.
+    }
+  }
+
+  /// One-shot re-read of the call node + reconcile (v0.6.37).
+  /// Used right after a connection is built, so signaling
+  /// written during the build is applied immediately instead of
+  /// waiting for another snapshot. Never throws.
+  Future<void> _reReadAndReconcile(CallInfo call) async {
+    try {
+      final snap = await _callRef(call).get();
+      if (snap.value is Map && _activeCall?.id == call.id) {
+        await _reconcileSignaling(_activeCall!, snap);
+      }
+    } catch (_) {
+      // Best effort — the listener path still reconciles the
+      // next snapshot.
+    }
+  }
+
+  /// One offerer-side ICE restart for [peerUid] (v0.6.37): when
+  /// a connection goes disconnected/failed, the SMALLER uid
+  /// (the offerer for that pair) sends a fresh offer with
+  /// iceRestart, and the other side re-answers it on the same
+  /// connection (see _reAnswerOffer). Only once per peer per
+  /// call — a restart that fails leaves the call up for the user
+  /// to end, never a restart loop.
+  Future<void> _restartIce(String peerUid, RTCPeerConnection pc) async {
+    final call = _activeCall;
+    if (call == null) return;
+    try {
+      final offer = await pc.createOffer({'iceRestart': true});
+      await pc.setLocalDescription(offer);
+      await _callRef(call).child('offers').child(peerUid).set(
+            sdpPayload(
+              sdp: offer.sdp ?? '',
+              type: offer.type ?? 'offer',
+              from: _myUid,
+            ),
+          );
+    } catch (_) {
+      // The restart offer failed — the call stays up; the user
+      // ends it from the screen if media never recovers.
+    }
+  }
+
   Future<RTCPeerConnection> _createPeerConnection(String peerUid) async {
     final pc = await createPeerConnection(callRtcConfiguration);
     final local = _localStream;
-    if (local != null) {
-      for (final track in local.getTracks()) {
-        await pc.addTrack(track, local);
-      }
+    // v0.6.37 (fault #2): NEVER build a connection with no local
+    // tracks. The old code silently skipped the loop when the
+    // stream was null, and the other side then got a "connected"
+    // call with no audio and no video from me — my camera
+    // "never turned on". Fail loudly instead: the caller
+    // (_offerTo / _answerOffer) opens media first and drops the
+    // build guard, so a later retry can succeed.
+    if (local == null) {
+      try {
+        await pc.close();
+      } catch (_) {}
+      throw StateError('No local media stream for $peerUid');
+    }
+    for (final track in local.getTracks()) {
+      await pc.addTrack(track, local);
     }
     pc.onIceCandidate = (candidate) {
       final call = _activeCall;
@@ -645,7 +1064,31 @@ class CallService extends ChangeNotifier {
       _remoteStreams[peerUid] = stream;
       notifyListeners();
     };
+    // v0.6.37 (faults #1/#2): watch the ICE connection state.
+    // Before this, nothing watched it — a connection that went
+    // dead showed nothing wrong, and the user sat on a silent
+    // call. Now the call screen shows "Connecting…" until a peer
+    // connects, and a disconnected/failed connection gets one
+    // offerer-side ICE restart (the smaller uid offers for the
+    // pair — see shouldOfferTo).
+    pc.onIceConnectionState = (state) {
+      _iceStates[peerUid] = state;
+      notifyListeners();
+      if ((state == RTCIceConnectionState.RTCIceConnectionStateDisconnected ||
+              state == RTCIceConnectionState.RTCIceConnectionStateFailed) &&
+          !_iceRestarted.contains(peerUid) &&
+          _activeCall != null &&
+          _myUid != null &&
+          shouldOfferTo(_myUid!, peerUid)) {
+        _iceRestarted.add(peerUid);
+        unawaited(_restartIce(peerUid, pc));
+      }
+    };
     _peerConnections[peerUid] = pc;
+    // v0.6.37: drain anything buffered for this peer (answers /
+    // candidates written while the connection was being built)
+    // the moment the connection exists.
+    await _drainPendingFor(peerUid, pc);
     return pc;
   }
 
@@ -769,6 +1212,8 @@ class CallService extends ChangeNotifier {
     }
     _subs.clear();
     _ringTimer?.cancel();
+    _incomingTimeoutTimer?.cancel();
+    unawaited(_ringtonePlayer.dispose());
     unawaited(_incomingController.close());
     unawaited(_closeCallLocally());
     super.dispose();
