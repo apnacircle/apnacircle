@@ -5,6 +5,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/avatar_letter.dart';
 import '../core/chat_delete.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
@@ -67,7 +68,15 @@ class _ChatScreenState extends State<ChatScreen> {
   // v0.6.29 voice messages: hold-to-record state + the timer
   // shown while recording, and in-chat audio playback (one player:
   // tapping another voice note stops the one playing).
-  bool _recordingVoice = false;
+  // v0.6.34: release no longer auto-sends. The flow is driven by
+  // [VoiceSendFlow] — recording → review (Send + Cancel + play
+  // preview) → sending — and a failed upload returns to review
+  // with [_pendingVoiceFile] kept, so Send can be retried. The
+  // old release-to-send dropped the file on upload failure and
+  // left the user with no send option at all (fault #7).
+  final _voiceFlow = VoiceSendFlow();
+  File? _pendingVoiceFile;
+  bool _playingPendingVoice = false;
   int _recordSeconds = 0;
   Timer? _recordTimer;
   final _audioPlayer = AudioPlayer();
@@ -80,7 +89,12 @@ class _ChatScreenState extends State<ChatScreen> {
     // v0.6.29: when a voice note finishes playing, its row goes
     // back to the play icon.
     _audioPlayer.onPlayerComplete.listen((_) {
-      if (mounted) setState(() => _playingAudioId = null);
+      if (mounted) {
+        setState(() {
+          _playingAudioId = null;
+          _playingPendingVoice = false;
+        });
+      }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -174,7 +188,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   leading: CircleAvatar(
-                    child: Text(row.member.name[0]),
+                    child: Text(avatarLetter(row.member.name)),
                   ),
                   title: Text(row.member.name),
                   trailing: row.readAt == null
@@ -230,12 +244,24 @@ class _ChatScreenState extends State<ChatScreen> {
     // v0.6.11: chat no longer open — notifications resume.
     _notifications?.openChatCircleId = null;
     _recordTimer?.cancel();
+    // v0.6.34: a recording waiting in review is a temp file —
+    // drop it with the screen instead of leaving it on disk.
+    final pending = _pendingVoiceFile;
+    if (pending != null) unawaited(_deleteFileQuietly(pending));
     _audioPlayer.dispose();
     _ctrl.dispose();
     super.dispose();
   }
 
-  void _send() {
+  /// Best-effort delete of a temp voice file (review cancelled,
+  /// sent, or screen disposed). Never throws.
+  Future<void> _deleteFileQuietly(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
+
+  Future<void> _send() async {
     final text = _ctrl.text.trim();
     if (text.isEmpty) return;
     final isUrdu = context.read<LanguageService>().isUrdu;
@@ -246,7 +272,11 @@ class _ChatScreenState extends State<ChatScreen> {
     _ctrl.clear();
     if (sync.isAvailable && sync.activeCircleId != null) {
       final mine = family.myMember;
-      sync.sendChatMessage(
+      // v0.6.34 QA: sendChatMessage now returns whether the write
+      // landed — the old fire-and-forget dropped the message
+      // silently (text box already cleared, nothing on screen).
+      // On failure the text comes back and the user is told.
+      final ok = await sync.sendChatMessage(
         sync.activeCircleId!,
         ChatMessage(
           id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -259,13 +289,25 @@ class _ChatScreenState extends State<ChatScreen> {
           at: DateTime.now(),
         ),
       );
+      if (!ok && mounted) {
+        _ctrl.text = text;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(t('scr_chatSendFailed'))),
+        );
+      }
       return;
     }
     setState(() {
       _messages.add(ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         senderId: 'me',
-        senderName: 'Mujahid',
+        // v0.6.34 QA: the demo message used to sign itself
+        // 'Mujahid' for every user. Same fallback chain as the
+        // synced branch above.
+        senderName: family.myMember?.name ??
+            auth.displayName ??
+            auth.phoneNumber ??
+            t('scr_chatMe'),
         text: text,
         at: DateTime.now(),
       ));
@@ -364,9 +406,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// Upload one file and send it as a media message. Called by
   /// [_sendMedia] (after picking/compressing) and by
-  /// [_sendVoiceMessage] (after recording). Assumes [_sendingMedia]
-  /// is already true; clears it on every path out.
-  Future<void> _uploadAndSendMediaFile({
+  /// [_sendPendingVoiceMessage] (after the user taps Send on a
+  /// reviewed recording). Assumes [_sendingMedia] is already
+  /// true; clears it on every path out. Returns true only when
+  /// the file uploaded AND the chat message was sent — the voice
+  /// caller keeps the recording in review on false, so Send can
+  /// be retried instead of the note being lost (v0.6.34).
+  Future<bool> _uploadAndSendMediaFile({
     required File file,
     required MediaType type,
     required String fileName,
@@ -380,7 +426,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final circleId = sync.activeCircleId;
     if (circleId == null) {
       if (mounted) setState(() => _sendingMedia = false);
-      return;
+      return false;
     }
     final messageId = sync.newChatMessageKey(circleId);
     final (url, uploadError) = await media.uploadMedia(
@@ -390,11 +436,11 @@ class _ChatScreenState extends State<ChatScreen> {
       fileName: fileName,
       isUrdu: isUrdu,
     );
-    if (!mounted) return;
+    if (!mounted) return false;
     if (uploadError != null || url == null) {
       setState(() => _sendingMedia = false);
       _snack(uploadError ?? t('scr_chatUploadFailed'));
-      return;
+      return false;
     }
     final size = await file.length();
     final mine = family.myMember;
@@ -422,16 +468,19 @@ class _ChatScreenState extends State<ChatScreen> {
         mediaUploadedAtMs: DateTime.now().millisecondsSinceEpoch,
       ),
     );
-    if (!mounted) return;
+    if (!mounted) return false;
     setState(() => _sendingMedia = false);
     _snack(ok ? t('scr_chatSent') : t('scr_chatSendFailed'));
+    return ok;
   }
 
   /// Voice message (v0.6.29) — hold the mic to start recording.
   /// Demo mode / no circle: refuse with the plain-words reason
-  /// (same as the attach button).
+  /// (same as the attach button). A recording waiting in review
+  /// is discarded first — holding the mic again means "record a
+  /// new one instead".
   Future<void> _startVoiceRecording() async {
-    if (_recordingVoice || _sendingMedia) return;
+    if (_voiceFlow.isRecording || _sendingMedia) return;
     final isUrdu = context.read<LanguageService>().isUrdu;
     String t(String key) => tr(isUrdu, key);
     final sync = context.read<SyncService>();
@@ -439,15 +488,21 @@ class _ChatScreenState extends State<ChatScreen> {
       _snack(t('scr_chatVoiceNeedsInternet'));
       return;
     }
+    if (_voiceFlow.hasPendingSend) {
+      await _cancelPendingVoiceMessage();
+      if (!mounted) return;
+    }
+    if (!_voiceFlow.startRecording()) return;
     final voice = context.read<VoiceMessageService>();
     final (_, error) = await voice.startRecording(isUrdu: isUrdu);
     if (!mounted) return;
     if (error != null) {
+      _voiceFlow.cancel();
+      setState(() {});
       _snack(error);
       return;
     }
     setState(() {
-      _recordingVoice = true;
       _recordSeconds = 0;
     });
     _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -455,45 +510,127 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
-  /// Release the mic: stop and send the recording. A too-short
-  /// recording is discarded with the plain-words reason.
+  /// Release the mic (v0.6.34): stop the recording and hold it
+  /// in REVIEW — Send + Cancel + play preview — instead of
+  /// auto-sending. The old release-to-send uploaded straight to
+  /// Storage and, on the (currently certain) upload failure,
+  /// dropped the recording with only a SnackBar, so the user saw
+  /// "recorded fine, no send option" (fault #7). A too-short
+  /// recording is still discarded by the service, with the
+  /// plain-words reason.
   Future<void> _finishVoiceRecording() async {
-    if (!_recordingVoice) return;
+    if (!_voiceFlow.isRecording) return;
     final isUrdu = context.read<LanguageService>().isUrdu;
     String t(String key) => tr(isUrdu, key);
     _recordTimer?.cancel();
-    setState(() => _recordingVoice = false);
+    final seconds = _recordSeconds;
     final voice = context.read<VoiceMessageService>();
     final (file, error) = await voice.stopRecording(isUrdu: isUrdu);
     if (!mounted) return;
+    // The user cancelled while the stop was in flight (banner
+    // Cancel, or the finger slid off the mic): stay silent —
+    // the cancel already handled the state.
+    if (!_voiceFlow.isRecording) return;
     if (error != null || file == null) {
+      _voiceFlow.cancel();
+      setState(() {});
       _snack(error ?? t('scr_chatRecordingFailed'));
       return;
     }
-    await _sendVoiceMessage(file);
+    if (_voiceFlow.finishRecording(
+      stoppedOk: true,
+      tooShort: false,
+      seconds: seconds,
+    )) {
+      setState(() => _pendingVoiceFile = file);
+    }
   }
 
   /// Cancel a recording in progress (the Cancel button on the
-  /// recording banner, or the long-press cancelled).
+  /// recording banner, or the long-press cancelled — e.g. the
+  /// finger slid off the mic, which discards the recording just
+  /// like WhatsApp's slide-to-cancel).
   Future<void> _cancelVoiceRecording() async {
-    if (!_recordingVoice) return;
+    if (!_voiceFlow.isRecording) return;
     _recordTimer?.cancel();
-    setState(() => _recordingVoice = false);
+    _voiceFlow.cancel();
+    setState(() {});
     await context.read<VoiceMessageService>().cancelRecording();
   }
 
-  /// Send a finished recording as an audio media message.
-  Future<void> _sendVoiceMessage(File file) async {
+  /// Stop the review preview playback, if playing.
+  Future<void> _stopPendingPreview() async {
+    if (!_playingPendingVoice) return;
+    await _audioPlayer.stop();
+    if (mounted) setState(() => _playingPendingVoice = false);
+  }
+
+  /// Play back the recording waiting in review (or stop it).
+  Future<void> _togglePendingVoicePreview() async {
+    final file = _pendingVoiceFile;
+    if (file == null || !_voiceFlow.hasPendingSend) return;
+    final isUrdu = context.read<LanguageService>().isUrdu;
+    String t(String key) => tr(isUrdu, key);
+    if (_playingPendingVoice) {
+      await _stopPendingPreview();
+      return;
+    }
+    await _audioPlayer.stop();
+    try {
+      await _audioPlayer.play(DeviceFileSource(file.path));
+      if (!mounted) return;
+      setState(() => _playingPendingVoice = true);
+    } catch (_) {
+      _snack(t('scr_chatPlayFailed'));
+    }
+  }
+
+  /// Discard the recording waiting in review (the Cancel button
+  /// on the review banner, or a new recording starting). Deletes
+  /// the temp file; never throws.
+  Future<void> _cancelPendingVoiceMessage() async {
+    if (!_voiceFlow.hasPendingSend) return;
+    await _stopPendingPreview();
+    _voiceFlow.cancel();
+    final file = _pendingVoiceFile;
+    _pendingVoiceFile = null;
+    if (mounted) setState(() {});
+    if (file != null) await _deleteFileQuietly(file);
+  }
+
+  /// Send the reviewed recording (the Send button on the review
+  /// banner). On success the review clears and the temp file is
+  /// deleted. On failure the REAL upload error is shown and the
+  /// recording STAYS in review — the Send button stays visible
+  /// so the user can retry instead of re-recording. Until a
+  /// file host is picked, Storage uploads fail here, so the
+  /// user will see that error rather than a silent nothing.
+  Future<void> _sendPendingVoiceMessage() async {
+    final file = _pendingVoiceFile;
+    if (file == null || !_voiceFlow.canSend) return;
     if (_sendingMedia) return;
     final isUrdu = context.read<LanguageService>().isUrdu;
     String t(String key) => tr(isUrdu, key);
+    await _stopPendingPreview();
+    if (!_voiceFlow.beginSend()) return;
     setState(() => _sendingMedia = true);
     _snack(t('scr_chatSending'));
-    await _uploadAndSendMediaFile(
+    final ok = await _uploadAndSendMediaFile(
       file: file,
       type: MediaType.audio,
       fileName: file.path.split('/').last,
     );
+    if (!mounted) return;
+    if (ok) {
+      _voiceFlow.sendSucceeded();
+      _pendingVoiceFile = null;
+      setState(() {});
+      await _deleteFileQuietly(file);
+    } else {
+      // Upload failed: back to review, recording kept for retry.
+      _voiceFlow.sendFailed();
+      setState(() {});
+    }
   }
 
   /// Voice-note playback (v0.6.29): stream the audio from its
@@ -572,39 +709,53 @@ class _ChatScreenState extends State<ChatScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (type == MediaType.photo && !removed && m.mediaUrl != null)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.network(
-              m.mediaUrl!,
-              height: 180,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) =>
-                  const SizedBox(
-                height: 120,
-                child: Center(child: Icon(Icons.broken_image)),
+          // v0.6.34 QA: the photo used to be display-only — tapping
+          // it did nothing (only the small Download button below
+          // worked). Tapping the tile downloads it, same action.
+          GestureDetector(
+            onTap: () => _downloadMedia(m),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.network(
+                m.mediaUrl!,
+                height: 180,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) =>
+                    const SizedBox(
+                  height: 120,
+                  child: Center(child: Icon(Icons.broken_image)),
+                ),
               ),
             ),
           )
         else if (type == MediaType.video && !removed)
-          Container(
-            height: 120,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: Colors.black87,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.play_circle_fill,
-                    color: Colors.white, size: 44),
-                const SizedBox(height: 4),
-                Text(
-                  '${mediaTypeLabel(MediaType.video, isUrdu: isUrdu)}$sizeLabel',
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ],
+          // v0.6.34 QA: the video tile showed a play icon but was
+          // not tappable — it looked like a player and did nothing.
+          // Tapping downloads the video (same as the Download
+          // button below); the file then plays in the phone's
+          // video app.
+          GestureDetector(
+            onTap: () => _downloadMedia(m),
+            child: Container(
+              height: 120,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: Colors.black87,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.play_circle_fill,
+                      color: Colors.white, size: 44),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${mediaTypeLabel(MediaType.video, isUrdu: isUrdu)}$sizeLabel',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ],
+              ),
             ),
           )
         else
@@ -895,8 +1046,8 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ),
         // v0.6.29 recording banner: while the mic is held, the
-        // input row becomes a timer + Cancel — release to send.
-        if (_recordingVoice)
+        // input row becomes a timer + Cancel — release to review.
+        if (_voiceFlow.isRecording)
           Padding(
             padding:
                 const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -910,6 +1061,45 @@ class _ChatScreenState extends State<ChatScreen> {
                 TextButton(
                   onPressed: _cancelVoiceRecording,
                   child: Text(t('cancel')),
+                ),
+              ],
+            ),
+          ),
+        // v0.6.34 review banner (fault #7): after release, the
+        // finished recording waits here with BOTH Send and
+        // Cancel, plus play to hear it back first. A failed
+        // upload returns here too, recording kept, so Send can
+        // be retried instead of the note being lost.
+        if (_voiceFlow.hasPendingSend && _pendingVoiceFile != null)
+          Padding(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              children: [
+                IconButton(
+                  icon: Icon(
+                    _playingPendingVoice
+                        ? Icons.stop_circle
+                        : Icons.play_circle_fill,
+                  ),
+                  tooltip: _playingPendingVoice
+                      ? t('scr_chatStop')
+                      : t('scr_chatPlay'),
+                  onPressed: _togglePendingVoicePreview,
+                ),
+                Text('${_voiceFlow.pendingSeconds}s'),
+                const Spacer(),
+                TextButton(
+                  onPressed: _cancelPendingVoiceMessage,
+                  child: Text(t('cancel')),
+                ),
+                const SizedBox(width: 4),
+                FilledButton.icon(
+                  onPressed: _sendingMedia
+                      ? null
+                      : _sendPendingVoiceMessage,
+                  icon: const Icon(Icons.send),
+                  label: Text(t('scr_chatSend')),
                 ),
               ],
             ),
@@ -943,7 +1133,7 @@ class _ChatScreenState extends State<ChatScreen> {
               const SizedBox(width: 8),
               // v0.6.29: WhatsApp-style trailing button — mic while
               // the box is empty (HOLD to record, release to
-              // send), send circle once text is typed.
+              // review, then Send), send circle once text is typed.
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: _ctrl,
                 builder: (context, value, _) {
@@ -962,9 +1152,9 @@ class _ChatScreenState extends State<ChatScreen> {
                     onLongPressCancel: _cancelVoiceRecording,
                     child: CircleAvatar(
                       backgroundColor:
-                          _recordingVoice ? Colors.red : null,
+                          _voiceFlow.isRecording ? Colors.red : null,
                       child: Icon(
-                        _recordingVoice ? Icons.mic : Icons.mic_none,
+                        _voiceFlow.isRecording ? Icons.mic : Icons.mic_none,
                         color: Colors.white,
                       ),
                     ),
