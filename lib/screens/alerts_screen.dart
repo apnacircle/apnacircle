@@ -8,12 +8,16 @@ import '../services/family_service.dart';
 import 'pin_gate_dialog.dart';
 
 /// All 15 alerts, each with its OWN on/off switch.
-/// Changing a switch requires the parent PIN — EXCEPT "SOS by
-/// SMS" (v0.6.21): any member can turn that one on themselves,
-/// with no PIN, so a child in trouble is never locked out of an
-/// emergency alert by the admin's permission. A child cannot
-/// change the other alerts from their own phone — changes are made
-/// on the parent phone and sync to the member (remote control).
+/// Who may change them (v0.6.35):
+/// * A MEMBER controls their OWN alerts — no parent PIN, the
+///   switch takes effect immediately and syncs.
+/// * A CHILD cannot change the other alerts from their own phone
+///   — the parent PIN is still required (the parent enters it on
+///   the child's phone). The parent cannot change a member's
+///   alerts for them: the UI never offers it, and
+///   FamilyService.setAlert refuses any such write.
+/// * "SOS by SMS" (v0.6.21) needs no PIN for anyone, so a child
+///   in trouble is never locked out of an emergency alert.
 class AlertsScreen extends StatelessWidget {
   const AlertsScreen({super.key});
 
@@ -46,7 +50,13 @@ class AlertsScreen extends StatelessWidget {
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 8),
-        Text(t('scr_alertsIntro')),
+        // v0.6.35: a member sees their own intro — no PIN needed
+        // for their own alerts. Everyone else sees the PIN rule.
+        Text(
+          member.role == 'member'
+              ? t('alert_member_intro')
+              : t('scr_alertsIntro'),
+        ),
         const SizedBox(height: 16),
         for (final type in AlertType.values)
           SwitchListTile(
@@ -65,7 +75,10 @@ class AlertsScreen extends StatelessWidget {
             onChanged: (value) {
               // v0.6.21: SOS by SMS is independent — no PIN, so
               // any member can activate it in an emergency.
-              if (!type.needsParentPin) {
+              // v0.6.35: a member controls their OWN alerts —
+              // no PIN for any switch. A child still needs the
+              // parent PIN for every other alert.
+              if (member.role == 'member' || !type.needsParentPin) {
                 family.setAlert(member.id, type, value);
                 return;
               }
