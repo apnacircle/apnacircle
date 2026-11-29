@@ -125,17 +125,25 @@ void main() {
     expect(back.days, {1, 2, 3, 4, 5});
   });
 
-  test('PUBG preset is time-locked Mon-Fri 08:00-14:00', () {
+  test('PUBG preset is time-locked Mon-Fri 08:00-14:00 when locked', () {
     final pubg = AppLockService.presets
         .firstWhere((a) => a.name == 'PUBG');
     expect(pubg.mode, LockMode.time);
     expect(pubg.window, TimeWindow.workday8to2);
-    expect(pubg.isLockedAt(DateTime(2026, 11, 23, 10, 0)), true);
-    expect(pubg.isLockedAt(DateTime(2026, 11, 28, 10, 0)), false);
+    // v0.6.33: presets are UNLOCKED by default — the window only
+    // blocks once the parent turns the lock on.
+    expect(pubg.locked, isFalse);
+    final lockedPubg = pubg.copyWith(locked: true);
+    expect(lockedPubg.isLockedAt(DateTime(2026, 11, 23, 10, 0)), true);
+    expect(lockedPubg.isLockedAt(DateTime(2026, 11, 28, 10, 0)), false);
   });
 
   test('always-lock app is locked at any time; lockedPackagesNow filters', () {
-    const apps = AppLockService.presets;
+    // v0.6.33: presets are unlocked by default, so lock them
+    // explicitly for this test — it pins the enforcement logic.
+    final apps = AppLockService.presets
+        .map((a) => a.copyWith(locked: true))
+        .toList();
     final monday10 = DateTime(2026, 11, 23, 10, 0);
     final locked = AppLockService.lockedPackagesNow(apps, monday10);
     expect(locked, contains('com.google.android.youtube'));
