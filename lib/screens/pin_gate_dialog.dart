@@ -17,10 +17,18 @@ import '../services/sync_service.dart';
 /// parent's code for the escape hatches (v0.6.13, part E): the
 /// child's phone has no local PIN, so it verifies against the
 /// circle's stored parent PIN hash.
+///
+/// [titleKey] / [wrongPinKey]: callers that gate a specific
+/// setting (v0.6.38: office hours) pass their own title + error so
+/// the user sees WHAT the PIN is for and what did not happen on a
+/// wrong PIN. Defaults keep the generic prompt for every existing
+/// caller.
 Future<void> askParentPin(
   BuildContext context, {
   required VoidCallback onUnlocked,
   String? expectedHash,
+  String titleKey = 'scr_pinGateTitle',
+  String wrongPinKey = 'pinWrong',
 }) async {
   final isUrdu = context.read<LanguageService>().isUrdu;
   String t(String key) => tr(isUrdu, key);
@@ -30,7 +38,7 @@ Future<void> askParentPin(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
-        title: Text(t('scr_pinGateTitle')),
+        title: Text(t(titleKey)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -65,7 +73,7 @@ Future<void> askParentPin(
               if (correct) {
                 Navigator.pop(ctx, true);
               } else {
-                setState(() => error = t('pinWrong'));
+                setState(() => error = t(wrongPinKey));
               }
             },
             child: Text(t('scr_pinGateUnlock')),
@@ -108,4 +116,45 @@ Future<void> askParentPinForProtectionRemoval(
     return;
   }
   await askParentPin(context, expectedHash: hash, onUnlocked: onUnlocked);
+}
+
+/// Ask for the parent PIN before setting or changing the office
+/// hours (v0.6.38, user order 30 Nov 2026: "jab bhi time set
+/// karna ho to password / PIN se set ho").
+///
+/// Same resolve + fail-closed shape as the protection-removal
+/// gate: the PIN stored on THIS phone first (the head's phone
+/// has it), otherwise the circle's stored parent PIN hash from
+/// the server. When NO hash can be found at all, the hours are
+/// NOT set or changed — blocked with a plain message, never let
+/// through unverified. A wrong PIN shows the office-specific
+/// error inside the prompt and the hours stay exactly as they
+/// were; cancelling changes nothing. Consent Accept/Decline and
+/// withdrawal are NOT gated — only the head setting or changing
+/// the hours is.
+Future<void> askParentPinForOfficeHours(
+  BuildContext context, {
+  required SyncService sync,
+  required PinService pin,
+  required VoidCallback onUnlocked,
+}) async {
+  final isUrdu = context.read<LanguageService>().isUrdu;
+  String t(String key) => tr(isUrdu, key);
+  final hash = await resolveParentPinHash(sync: sync, pin: pin);
+  if (!context.mounted) return;
+  if (hash == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(t('scr_pinGateNotFound')),
+      ),
+    );
+    return;
+  }
+  await askParentPin(
+    context,
+    expectedHash: hash,
+    titleKey: 'office_pinTitle',
+    wrongPinKey: 'office_pinWrong',
+    onUnlocked: onUnlocked,
+  );
 }
