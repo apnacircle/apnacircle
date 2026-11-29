@@ -20,7 +20,8 @@ void main() {
           .where((a) => a.packageName == 'com.android.vending');
       expect(playStore, hasLength(1));
       expect(playStore.first.name, 'Play Store');
-      expect(playStore.first.locked, isTrue);
+      // v0.6.33: presets are UNLOCKED by default.
+      expect(playStore.first.locked, isFalse);
       expect(playStore.first.mode, LockMode.always);
     });
 
@@ -29,7 +30,8 @@ void main() {
           .where((a) => a.packageName == 'com.whatsapp.w4b');
       expect(waBusiness, hasLength(1));
       expect(waBusiness.first.name, 'WhatsApp Business');
-      expect(waBusiness.first.locked, isTrue);
+      // v0.6.33: presets are UNLOCKED by default.
+      expect(waBusiness.first.locked, isFalse);
       expect(waBusiness.first.mode, LockMode.always);
     });
 
@@ -41,8 +43,13 @@ void main() {
     });
 
     test('lockedPackagesNow includes both new presets when locked', () {
+      // v0.6.33: presets are unlocked by default — lock them
+      // explicitly, the test name says "when locked".
+      final lockedPresets = AppLockService.presets
+          .map((a) => a.copyWith(locked: true))
+          .toList();
       final pkgs = AppLockService.lockedPackagesNow(
-        AppLockService.presets,
+        lockedPresets,
         DateTime(2026, 11, 24, 10, 0),
       );
       expect(pkgs, contains('com.android.vending'));
