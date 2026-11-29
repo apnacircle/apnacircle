@@ -101,6 +101,8 @@ const Map<String, String> urStrings = {
   'signInAgainFirst': 'پہلے دوبارہ سائن ان کریں، پھر اکاؤنٹ ڈیلیٹ کریں۔',
   'delete': 'ڈیلیٹ کریں',
   'cancel': 'منسوخ کریں',
+  // v0.6.38: دفتری اوقات ایڈیٹر کا محفوظ کریں بٹن (پہلے خام کلید 'save' دکھاتا تھا)۔
+  'save': 'محفوظ کریں',
   // پلے بلنگ (v0.5)۔
   'billingNotAvailable':
       'گوگل پلے بلنگ اس ڈیوائس پر دستیاب نہیں ہے۔',
@@ -799,4 +801,7 @@ const Map<String, String> urStrings = {
   'office_workingDays': 'کام کے دن',
   'office_editorNote':
       'اوقات بدلنے پر ہر ورکر سے دوبارہ رضامندی مانگی جائے گی۔',
+  // v0.6.38: PIN gate on setting/changing the office hours.
+  'office_pinTitle': 'والدین کا پن — دفتری اوقات',
+  'office_pinWrong': 'غلط پن — دفتری اوقات نہیں بدلے گئے۔',
 };
