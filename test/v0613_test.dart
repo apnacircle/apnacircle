@@ -284,12 +284,13 @@ void main() {
   });
 
   group('escape gate (part E) — one parent PIN for everything', () {
-    test('only the child role is gated; parent/elderly/member/demo pass',
-        () {
+    test(
+        'child and member roles are gated; parent/elderly/demo pass '
+        '(v0.6.35 correction: member added to the gate)', () {
       expect(childEscapeNeedsParentPin('child'), true);
+      expect(childEscapeNeedsParentPin('member'), true);
       expect(childEscapeNeedsParentPin('parent'), false);
       expect(childEscapeNeedsParentPin('elderly'), false);
-      expect(childEscapeNeedsParentPin('member'), false);
       expect(childEscapeNeedsParentPin(null), false);
     });
 
