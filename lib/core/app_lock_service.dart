@@ -296,8 +296,30 @@ class AppLockService {
   /// phone and locked their own apps all over again (reported
   /// again 27 Nov 2026, after installing v0.6.27). Only an
   /// explicit `false` may apply locally.
-  static bool mayApplyLocally({required bool? isAdmin}) =>
-      isAdmin == false;
+  static bool mayApplyLocally({required bool? isAdmin, String? role}) =>
+      isAdmin == false && (role == null || role == 'child');
+
+  /// v0.6.35 — WHO may ever be an app-lock target. ONLY a 'child'
+  /// may have their apps locked. A 'member' or 'elderly' member is
+  /// never a lock target: the parent cannot lock their apps, and
+  /// their own phone never enforces a lock list. A 'parent' never
+  /// gets locks either (see [mayApplyLocally]). Fail closed: an
+  /// unknown/null role is NOT lockable.
+  static bool isLockableRole(String? role) => role == 'child';
+
+  /// Role-gated [applyLocks] (v0.6.35): applies the list ONLY when
+  /// this phone's own role in the active circle is 'child'.
+  /// Returns false — and never touches the native channel — for a
+  /// member, elderly or parent phone, so a lock list that arrives
+  /// for a member (e.g. published by an older app version) is
+  /// silently ignored instead of enforced.
+  static Future<bool> applyLocksForRole(
+    List<LockedApp> apps, {
+    required String? role,
+  }) async {
+    if (!isLockableRole(role)) return false;
+    return applyLocks(apps);
+  }
 
   /// Tell native code to enforce this list on the CHILD phone.
   /// Sends both the currently-blocked packages and the full
