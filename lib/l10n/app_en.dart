@@ -351,7 +351,7 @@ const Map<String, String> enStrings = {
   'scr_chatLoading': 'Loading…',
   'scr_chatLoadOlder': 'Load older messages',
   'scr_chatReadBy': 'Read by {count}',
-  'scr_chatRecordingBanner': 'Recording… {seconds} s — release to send',
+  'scr_chatRecordingBanner': 'Recording… {seconds} s — release to review, then send',
   'scr_chatMessageHint': 'Message family…',
   'scr_chatAttachTooltip': 'Send photo, video or file',
   'scr_chatSend': 'Send',
@@ -391,8 +391,6 @@ const Map<String, String> enStrings = {
   'scr_setSmsLocation': 'SMS location when offline',
   'scr_setSmsLocationHint': 'No internet? Send GPS location to the parent by SMS (every 15 min, only when moved). Needs SMS permission.',
   'scr_setMembersHint': '{count} / 10 — works on old and new Android phones',
-  'scr_setLiteMode': 'Lite mode',
-  'scr_setLiteModeHint': 'Low battery and low data use: location updates only when moving.',
   'scr_setRemoveProtection': 'Remove protection (parent code needed)',
   'scr_setDeviceOwner': 'Uninstall protection (Device Owner)',
   'scr_setOwnerOn': 'Device Owner ON — cannot be uninstalled from Settings',
@@ -585,6 +583,8 @@ const Map<String, String> enStrings = {
   'scr_homeGroupCall': 'Group call',
   'scr_homeGroupCallHint': 'Call several members at once',
   'scr_homeGroupCallPick': 'Group call — pick members',
+  'scr_homePickMemberFirst': 'Pick a member first to call',
+  'scr_homeAlreadyInCall': 'Already in a call — end it first',
   'scr_homeAudioCallBtn': 'Audio call',
   'scr_homeVideoCallBtn': 'Video call',
   'scr_homeRemoveTitle': 'Remove {name}?',
@@ -602,6 +602,10 @@ const Map<String, String> enStrings = {
   'scr_homeSosSentSmsOnlyMany': 'SOS sent by SMS to {count} members (no internet).',
   'scr_homeSosThrottled': 'SOS already sent a moment ago — wait a minute before sending again.',
   'scr_homeSosSmsDenied': 'SOS could not be sent — allow SMS permission and try again.',
+  'scr_homeSosSmsFailed':
+      'SOS sent to your family, but the SMS did not go through — check signal and try again.',
+  'scr_homeSosNoNumbers':
+      'SOS sent to your family, but no member has a mobile number saved, so no SMS could be sent.',
   'scr_homeSosFailed': 'SOS could not be sent — check signal and try again.',
   // v0.6.32 — services keys.
   'svc_mediaVideoCompressFailed': 'The video could not be compressed.',
