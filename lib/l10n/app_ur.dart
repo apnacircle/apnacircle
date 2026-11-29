@@ -352,7 +352,7 @@ const Map<String, String> urStrings = {
   'scr_chatLoading': 'لوڈ ہو رہا ہے…',
   'scr_chatLoadOlder': 'پرانے پیغامات لوڈ کریں',
   'scr_chatReadBy': '{count} نے پڑھا',
-  'scr_chatRecordingBanner': 'ریکارڈنگ… {seconds} سیکنڈ — بھیجنے کے لیے چھوڑ دیں',
+  'scr_chatRecordingBanner': 'ریکارڈنگ… {seconds} سیکنڈ — جائزہ لینے کے لیے چھوڑ دیں، پھر بھیجیں',
   'scr_chatMessageHint': 'فیملی کو پیغام لکھیں…',
   'scr_chatAttachTooltip': 'تصویر، ویڈیو یا فائل بھیجیں',
   'scr_chatSend': 'بھیجیں',
@@ -392,8 +392,6 @@ const Map<String, String> urStrings = {
   'scr_setSmsLocation': 'آف لائن ہونے پر SMS سے لوکیشن',
   'scr_setSmsLocationHint': 'انٹرنیٹ نہیں؟ والدین کو SMS سے GPS لوکیشن بھیجیں (ہر 15 منٹ، صرف حرکت پر)۔ SMS کی اجازت چاہیے۔',
   'scr_setMembersHint': '{count} / 10 — پرانے اور نئے اینڈرائیڈ فونز پر کام کرتا ہے',
-  'scr_setLiteMode': 'لائٹ موڈ',
-  'scr_setLiteModeHint': 'کم بیٹری اور کم ڈیٹا: لوکیشن صرف حرکت پر اپ ڈیٹ ہوتی ہے۔',
   'scr_setRemoveProtection': 'تحفظ ہٹائیں (والدین کا کوڈ چاہیے)',
   'scr_setDeviceOwner': 'ان انسٹال سے تحفظ (ڈیوائس اونر)',
   'scr_setOwnerOn': 'ڈیوائس اونر آن ہے — سیٹنگز سے ان انسٹال نہیں ہو سکتا',
@@ -586,6 +584,8 @@ const Map<String, String> urStrings = {
   'scr_homeGroupCall': 'گروپ کال',
   'scr_homeGroupCallHint': 'ایک ساتھ کئی ممبرز کو کال کریں',
   'scr_homeGroupCallPick': 'گروپ کال — ممبرز منتخب کریں',
+  'scr_homePickMemberFirst': 'کال کرنے کے لیے پہلے ممبر منتخب کریں',
+  'scr_homeAlreadyInCall': 'پہلے سے کال جاری ہے — پہلے اسے ختم کریں',
   'scr_homeAudioCallBtn': 'آڈیو کال',
   'scr_homeVideoCallBtn': 'ویڈیو کال',
   'scr_homeRemoveTitle': '{name} کو ہٹائیں؟',
@@ -603,6 +603,10 @@ const Map<String, String> urStrings = {
   'scr_homeSosSentSmsOnlyMany': 'SOS SMS سے {count} ممبرز کو بھیجی گئی (انٹرنیٹ نہیں)۔',
   'scr_homeSosThrottled': 'SOS ابھی بھیجی گئی تھی — دوبارہ بھیجنے سے پہلے ایک منٹ انتظار کریں۔',
   'scr_homeSosSmsDenied': 'SOS نہیں بھیجی جا سکی — SMS کی اجازت دیں اور دوبارہ کوشش کریں۔',
+  'scr_homeSosSmsFailed':
+      'SOS آپ کی فیملی کو بھیج دی گئی، لیکن SMS نہیں جا سکا — سگنل چیک کر کے دوبارہ کوشش کریں۔',
+  'scr_homeSosNoNumbers':
+      'SOS آپ کی فیملی کو بھیج دی گئی، لیکن کسی ممبر کا موبائل نمبر محفوظ نہیں ہے، اس لیے کوئی SMS نہیں جا سکا۔',
   'scr_homeSosFailed': 'SOS نہیں بھیجی جا سکی — سگنل چیک کر کے دوبارہ کوشش کریں۔',
   // v0.6.32 — services keys.
   'svc_mediaVideoCompressFailed': 'ویڈیو کمپریس نہیں ہو سکی۔',
