@@ -125,6 +125,26 @@ class _CircleScreenState extends State<CircleScreen> {
   }
 
   Future<void> _createCircle() async {
+    if (!_officeEnabled) {
+      await _createCircleNow();
+      return;
+    }
+    // v0.6.38: creating an OFFICE circle SETS the hours — the
+    // parent PIN comes first, every time. Without the correct
+    // PIN no circle is created at all.
+    final sync = context.read<SyncService>();
+    final pin = context.read<PinService>();
+    await askParentPinForOfficeHours(
+      context,
+      sync: sync,
+      pin: pin,
+      onUnlocked: () {
+        unawaited(_createCircleNow());
+      },
+    );
+  }
+
+  Future<void> _createCircleNow() async {
     final isUrdu = context.read<LanguageService>().isUrdu;
     final sync = context.read<SyncService>();
     final pin = context.read<PinService>();
@@ -243,21 +263,20 @@ class _CircleScreenState extends State<CircleScreen> {
           onPressed: _busy
               ? null
               : () async {
-                  final result =
-                      await showOfficeHoursEditor(context, config);
-                  if (result == null || !mounted) return;
-                  final ok = await office.proposeHours(
-                    startMinutes: result.start,
-                    endMinutes: result.end,
-                    days: result.days,
+                  // v0.6.38: changing the hours needs the parent
+                  // PIN first — the editor only opens on a correct
+                  // PIN, so a wrong PIN or a cancelled prompt
+                  // leaves the hours exactly as they were.
+                  final sync = context.read<SyncService>();
+                  final pin = context.read<PinService>();
+                  await askParentPinForOfficeHours(
+                    context,
+                    sync: sync,
+                    pin: pin,
+                    onUnlocked: () {
+                      unawaited(_editOfficeHours(office, config));
+                    },
                   );
-                  if (!ok && mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(t('office_saveFailed')),
-                      ),
-                    );
-                  }
                 },
           child: Text(t('office_editHours')),
         ),
@@ -316,6 +335,32 @@ class _CircleScreenState extends State<CircleScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: children,
     );
+  }
+
+  /// v0.6.38: the head's hours editor — only ever reached AFTER
+  /// the parent-PIN gate (both edit entry points call this from
+  /// the gate's onUnlocked). Saving proposes the new hours; the
+  /// version bump makes every worker's old consent stale, exactly
+  /// as in v0.6.37.
+  Future<void> _editOfficeHours(
+    OfficeHoursService office,
+    OfficeHoursConfig config,
+  ) async {
+    final result = await showOfficeHoursEditor(context, config);
+    if (result == null || !mounted) return;
+    final ok = await office.proposeHours(
+      startMinutes: result.start,
+      endMinutes: result.end,
+      days: result.days,
+    );
+    if (!ok && mounted) {
+      final isUrdu = context.read<LanguageService>().isUrdu;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr(isUrdu, 'office_saveFailed')),
+        ),
+      );
+    }
   }
 
   Future<void> _confirmDeleteCircle(CircleInfo c) async {
