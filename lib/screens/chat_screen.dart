@@ -18,8 +18,10 @@ import '../services/chat_delete_service.dart';
 import '../services/family_service.dart';
 import '../services/media_service.dart';
 import '../services/notification_service.dart';
+import '../services/office_hours_service.dart';
 import '../services/sync_service.dart';
 import '../services/voice_message_service.dart';
+import '../widgets/office_hours_banner.dart';
 
 /// Family chat (text). Voice/video calls are a v0.2 item:
 /// they need a calling SDK (e.g. Agora / Firebase + WebRTC) and a
@@ -267,6 +269,16 @@ class _ChatScreenState extends State<ChatScreen> {
     if (text.isEmpty) return;
     final isUrdu = context.read<LanguageService>().isUrdu;
     String t(String key) => tr(isUrdu, key);
+    // v0.6.37: the office circle is closed — no chat in it until
+    // it opens again. The text stays in the box (nothing is
+    // cleared) so the user can send it when the office opens.
+    final office = context.read<OfficeHoursService>();
+    if (office.isOffice && !office.isOpen()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('office_closedChat'))),
+      );
+      return;
+    }
     final sync = context.read<SyncService>();
     final family = context.read<FamilyService>();
     final auth = context.read<AuthService>();
@@ -321,6 +333,14 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _showAttachSheet() async {
     final isUrdu = context.read<LanguageService>().isUrdu;
     String t(String key) => tr(isUrdu, key);
+    // v0.6.37: the office circle is closed — no media in it.
+    final office = context.read<OfficeHoursService>();
+    if (office.isOffice && !office.isOpen()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('office_closedChat'))),
+      );
+      return;
+    }
     final sync = context.read<SyncService>();
     if (!sync.isAvailable || sync.activeCircleId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -424,6 +444,15 @@ class _ChatScreenState extends State<ChatScreen> {
   }) async {
     final isUrdu = context.read<LanguageService>().isUrdu;
     String t(String key) => tr(isUrdu, key);
+    // v0.6.37: the office circle is closed — no media / voice
+    // notes in it (covers the pending-voice Send button too,
+    // which funnels through here).
+    final office = context.read<OfficeHoursService>();
+    if (office.isOffice && !office.isOpen()) {
+      if (mounted) setState(() => _sendingMedia = false);
+      _snack(t('office_closedChat'));
+      return false;
+    }
     final sync = context.read<SyncService>();
     final family = context.read<FamilyService>();
     final auth = context.read<AuthService>();
@@ -482,6 +511,12 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_voiceFlow.isRecording || _sendingMedia) return;
     final isUrdu = context.read<LanguageService>().isUrdu;
     String t(String key) => tr(isUrdu, key);
+    // v0.6.37: the office circle is closed — no voice notes.
+    final office = context.read<OfficeHoursService>();
+    if (office.isOffice && !office.isOpen()) {
+      _snack(t('office_closedChat'));
+      return;
+    }
     final sync = context.read<SyncService>();
     if (!sync.isAvailable || sync.activeCircleId == null) {
       _snack(t('scr_chatVoiceNeedsInternet'));
@@ -954,8 +989,15 @@ class _ChatScreenState extends State<ChatScreen> {
     // v0.6.21: hide locally-deleted / cleared messages.
     final deletes = context.watch<ChatDeleteService>();
     final visible = _messages.where(deletes.isVisible).toList();
+    // v0.6.37: the office circle is closed — the composer is
+    // disabled and the banner above says when it opens again.
+    // Old messages stay readable (history is never hidden).
+    final office = context.watch<OfficeHoursService>();
+    final chatClosed = office.isOffice && !office.isOpen();
     return Column(
       children: [
+        // v0.6.37: office-hours banner (hours + sharing state).
+        const OfficeHoursBanner(),
         // v0.6.21: slim header — the clear-chat action lives here
         // (the chat tab has no AppBar of its own). Clear chat is
         // LOCAL ONLY: it clears the chat on this phone, never on
@@ -1121,8 +1163,11 @@ class _ChatScreenState extends State<ChatScreen> {
               Expanded(
                 child: TextField(
                   controller: _ctrl,
+                  enabled: !chatClosed,
                   decoration: InputDecoration(
-                    hintText: t('scr_chatMessageHint'),
+                    hintText: chatClosed
+                        ? t('office_closedChat')
+                        : t('scr_chatMessageHint'),
                     filled: true,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(24),
