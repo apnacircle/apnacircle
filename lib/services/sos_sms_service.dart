@@ -1,5 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/member_phone.dart';
 import '../l10n/strings.dart';
 import '../models/member.dart';
 import 'sms_location_service.dart';
@@ -112,12 +113,17 @@ class SosSmsService {
 
   /// Everyone who should get the SMS: all members except the
   /// sender, who have a mobile number saved.
+  /// v0.6.34 QA: a Gmail member's phone field holds their EMAIL —
+  /// the old `isNotEmpty` check counted them as recipients and
+  /// the send was attempted to an email string. A recipient needs
+  /// a real callable number.
   static List<Member> recipientsFor({
     required List<Member> members,
     required String senderId,
   }) =>
       members
-          .where((m) => m.id != senderId && m.phone.trim().isNotEmpty)
+          .where((m) =>
+              m.id != senderId && memberPhoneCanMatchCalls(m.phone))
           .toList();
 
   /// Members (except the sender) who would be skipped because no
@@ -127,7 +133,8 @@ class SosSmsService {
     required String senderId,
   }) =>
       members
-          .where((m) => m.id != senderId && m.phone.trim().isEmpty)
+          .where((m) =>
+              m.id != senderId && !memberPhoneCanMatchCalls(m.phone))
           .length;
 
   /// Pure throttle rule (unit-tested): a batch may go out when no
