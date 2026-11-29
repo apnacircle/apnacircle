@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/alert_notification.dart';
 import '../core/alerts.dart';
 import '../core/app_lock_service.dart';
+import '../core/avatar_letter.dart';
 import '../core/call_notification.dart';
 import '../core/call_signaling.dart';
 import '../core/chat_notification.dart';
@@ -26,7 +27,6 @@ import '../models/circle.dart';
 import '../models/member.dart';
 import '../screens/alerts_center_sheet.dart';
 import '../screens/alerts_screen.dart';
-import '../screens/call_overlay_screen.dart';
 import '../screens/call_screen.dart';
 import '../screens/chat_screen.dart';
 import '../screens/locks_screen.dart';
@@ -76,6 +76,49 @@ bool showCompactSharingCard({
   required bool serviceRunning,
 }) =>
     state == LocationSharingState.always && serviceRunning;
+
+/// v0.6.34 — the location card is compact by default and only
+/// expands when there is something to FIX (fault #6b).
+///
+/// Root cause: the full [LocationStatusCard] (16pt bold title +
+/// explanatory body + Fix button + "Every child's phone…"
+/// footer) was shown in EVERY state except always+running, and
+/// [showCompactSharingCard] needed BOTH the permission AND the
+/// background service — two async checks that land after the
+/// first frame. So the card started big, and stayed big after
+/// the user granted "always" in Settings: on resume only the
+/// state was re-checked, while the service (re)start was keyed
+/// to circle changes, so the service was still stopped and the
+/// compact gate stayed false until an app restart or a manual
+/// Refresh — the card "shrank later on its own".
+/// Now the full card shows ONLY when sharing is off or
+/// while-in-use (a fix is genuinely needed); every other state
+/// is the one-line [locationCompactLine] below, and the service
+/// is (re)started on resume (see didChangeAppLifecycleState),
+/// so the line flips green as soon as sharing is established.
+bool showExpandedLocationCard({required LocationSharingState? state}) =>
+    state == LocationSharingState.whileInUse ||
+    state == LocationSharingState.off;
+
+/// Which one-line status the map shows when the card is compact
+/// (v0.6.34) — unit-tested (test/v0634_cards_test.dart).
+/// * [LocationCompactLine.sharingOn] — always + service running.
+/// * [LocationCompactLine.serviceNotRunning] — always, but the
+///   service has not started yet: still one line (with a refresh
+///   that (re)starts it), never the full card.
+/// * [LocationCompactLine.checking] — state not known yet, so the
+///   map starts with a small line instead of the big card.
+enum LocationCompactLine { checking, sharingOn, serviceNotRunning }
+
+LocationCompactLine locationCompactLine({
+  required LocationSharingState? state,
+  required bool serviceRunning,
+}) =>
+    showCompactSharingCard(state: state, serviceRunning: serviceRunning)
+        ? LocationCompactLine.sharingOn
+        : state == LocationSharingState.always
+            ? LocationCompactLine.serviceNotRunning
+            : LocationCompactLine.checking;
 
 class HomeMapScreen extends StatefulWidget {
   const HomeMapScreen({super.key});
@@ -749,8 +792,15 @@ class _HomeMapScreenState extends State<HomeMapScreen>
       // v0.6.4: the user may have just come back from Settings
       // ("Allow all the time") — re-check the sharing state and
       // start the background service if it is now allowed.
+      // v0.6.34: (re)start the service itself on resume, not
+      // only via the keyed wrapper — that wrapper returns early
+      // when the circle is unchanged, so after granting "always"
+      // the service was never started and the status card stayed
+      // big until an app restart or a manual Refresh. (Re)starting
+      // here is safe: ensureRunning returns at once when the
+      // service is already running for this circle.
       _checkSharingState();
-      _ensureBackgroundSharingForCurrentCircle();
+      unawaited(_ensureBackgroundSharing());
     }
   }
 
@@ -781,7 +831,7 @@ class _HomeMapScreenState extends State<HomeMapScreen>
               child: CircleAvatar(
                 backgroundColor: d.isOnline ? Colors.green : Colors.grey,
                 child: Text(
-                  d.name[0],
+                  avatarLetter(d.name),
                   style: const TextStyle(color: Colors.white),
                 ),
               ),
@@ -864,26 +914,6 @@ class _HomeMapScreenState extends State<HomeMapScreen>
             icon: const Icon(Icons.group_add),
             tooltip: t('scr_homeCallTooltip'),
             onPressed: () => _showCallSheet(members),
-          ),
-          IconButton(
-            icon: const Icon(Icons.phone),
-            tooltip: t('scr_homeSimulateCall'),
-            // Real path: MainActivity tells us when a real SIM call
-            // arrives; this button is for testing on an emulator.
-            onPressed: () {
-              final ali = family.memberByPhone('+923005550103');
-              if (ali != null) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => CallOverlayScreen(
-                      caller: ali,
-                      viewerPosition: _viewerPosition,
-                    ),
-                  ),
-                );
-              }
-            },
           ),
         ],
       ),
@@ -993,32 +1023,45 @@ class _HomeMapScreenState extends State<HomeMapScreen>
             ],
             for (final e in otherPending) ...[
               const SizedBox(height: 8),
-              Text(
-                e.value == 1
-                    ? tf('scr_homeOtherCircleRequestOne', {
-                        'name': sync.myCircles
-                            .firstWhere(
-                              (c) => c.id == e.key,
-                              orElse: () => CircleInfo(
-                                id: e.key,
-                                name: 'Family',
-                              ),
-                            )
-                            .name,
-                      })
-                    : tf('scr_homeOtherCircleRequests', {
-                        'name': sync.myCircles
-                            .firstWhere(
-                              (c) => c.id == e.key,
-                              orElse: () => CircleInfo(
-                                id: e.key,
-                                name: 'Family',
-                              ),
-                            )
-                            .name,
-                        'count': e.value,
-                      }),
-                style: const TextStyle(fontSize: 13),
+              // v0.6.34 fault #9: this line used to do nothing when
+              // tapped. Tapping it now switches to that circle, so
+              // its requests show here with working Allow/Deny.
+              InkWell(
+                onTap: () => sync.setActiveCircle(e.key),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        e.value == 1
+                            ? tf('scr_homeOtherCircleRequestOne', {
+                                'name': sync.myCircles
+                                    .firstWhere(
+                                      (c) => c.id == e.key,
+                                      orElse: () => CircleInfo(
+                                        id: e.key,
+                                        name: 'Family',
+                                      ),
+                                    )
+                                    .name,
+                              })
+                            : tf('scr_homeOtherCircleRequests', {
+                                'name': sync.myCircles
+                                    .firstWhere(
+                                      (c) => c.id == e.key,
+                                      orElse: () => CircleInfo(
+                                        id: e.key,
+                                        name: 'Family',
+                                      ),
+                                    )
+                                    .name,
+                                'count': e.value,
+                              }),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, size: 18),
+                  ],
+                ),
               ),
             ],
           ],
@@ -1143,49 +1186,90 @@ class _HomeMapScreenState extends State<HomeMapScreen>
     String t(String key) => tr(lang.isUrdu, key);
     String tf(String key, [Map<String, Object> args = const {}]) =>
         trf(lang.isUrdu, key, args);
-    // v0.6.19: when sharing is fine, the big status card shrinks
-    // to one small green line — the map is the point of this tab,
-    // and the user asked for it to be bigger.
-    final sharingOk = showCompactSharingCard(
-      state: _sharingState,
-      serviceRunning: _serviceRunning,
-    );
-    final Widget statusWidget = sharingOk
-        ? Container(
-            width: double.infinity,
-            color: Colors.green.shade50,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 6,
+    // v0.6.34: the full card shows ONLY when sharing needs a
+    // fix (off / while-in-use). Every other state — still
+    // checking, sharing on, or "always" with the service not
+    // running yet — is one compact line, so the map starts small
+    // and shrinks to the green line the moment sharing is
+    // established instead of waiting for both async checks.
+    final Widget statusWidget;
+    if (showExpandedLocationCard(state: _sharingState)) {
+      statusWidget = Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+        child: LocationStatusCard(
+          state: _sharingState,
+          serviceRunning: _serviceRunning,
+          locationLocked: _myLocationLocked,
+          onFix: _fixLocationSharing,
+          onRefresh: () {
+            unawaited(_checkSharingState());
+            unawaited(_ensureBackgroundSharing());
+          },
+        ),
+      );
+    } else {
+      final line = locationCompactLine(
+        state: _sharingState,
+        serviceRunning: _serviceRunning,
+      );
+      final isOn = line == LocationCompactLine.sharingOn;
+      final isWaiting = line == LocationCompactLine.serviceNotRunning;
+      statusWidget = Container(
+        width: double.infinity,
+        color: isOn
+            ? Colors.green.shade50
+            : isWaiting
+                ? Colors.amber.shade50
+                : Colors.grey.shade100,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          children: [
+            Icon(
+              isOn
+                  ? Icons.check_circle
+                  : isWaiting
+                      ? Icons.warning_amber
+                      : Icons.help_outline,
+              color: isOn
+                  ? Colors.green
+                  : isWaiting
+                      ? Colors.amber.shade800
+                      : Colors.grey,
+              size: 18,
             ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.check_circle,
-                  color: Colors.green,
-                  size: 18,
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                isOn
+                    ? t('scr_homeSharingOn')
+                    : isWaiting
+                        ? t('scr_locServiceNotRunning')
+                        : t('scr_locChecking'),
+                style: const TextStyle(fontSize: 13),
+                maxLines: 2,
+              ),
+            ),
+            if (isWaiting)
+              // Small tap target on purpose: a full IconButton
+              // forces a 48px minimum and would double this
+              // one-line card's height back to ~60px.
+              Tooltip(
+                message: t('scr_lockCheckAgain'),
+                child: GestureDetector(
+                  onTap: () {
+                    unawaited(_checkSharingState());
+                    unawaited(_ensureBackgroundSharing());
+                  },
+                  child: const Padding(
+                    padding: EdgeInsets.all(5),
+                    child: Icon(Icons.refresh, size: 18),
+                  ),
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  t('scr_homeSharingOn'),
-                  style: const TextStyle(fontSize: 13),
-                ),
-              ],
-            ),
-          )
-        : Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            child: LocationStatusCard(
-              state: _sharingState,
-              serviceRunning: _serviceRunning,
-              locationLocked: _myLocationLocked,
-              onFix: _fixLocationSharing,
-              onRefresh: () {
-                unawaited(_checkSharingState());
-                unawaited(_ensureBackgroundSharing());
-              },
-            ),
-          );
+              ),
+          ],
+        ),
+      );
+    }
     return Column(
       children: [
         if (!_mapFullscreen) statusWidget,
@@ -1393,7 +1477,7 @@ class _HomeMapScreenState extends State<HomeMapScreen>
       // Never on my own row: I cannot call myself.
       leading: GestureDetector(
         onTap: m.id == family.myId ? null : () => _showCallMenu(m),
-        child: CircleAvatar(child: Text(m.name[0])),
+        child: CircleAvatar(child: Text(avatarLetter(m.name))),
       ),
       title: Text(m.name),
       subtitle: showMissing
@@ -1534,10 +1618,28 @@ class _HomeMapScreenState extends State<HomeMapScreen>
             for (final m in others)
               ListTile(
                 leading: CircleAvatar(
-                  child: Text(m.name.isEmpty ? '?' : m.name[0]),
+                  child: Text(avatarLetter(m.name)),
                 ),
                 title: Text(m.name),
-                trailing: const Icon(Icons.call),
+                // v0.6.34 fault #8: two separate working buttons on
+                // the row itself — audio (phone icon) and video
+                // (camera icon). One tap selects that member and
+                // starts that call type, no second sheet.
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.call),
+                      tooltip: t('scr_homeAudioCallBtn'),
+                      onPressed: () => Navigator.pop(ctx, 'audio:${m.id}'),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.videocam),
+                      tooltip: t('scr_homeVideoCallBtn'),
+                      onPressed: () => Navigator.pop(ctx, 'video:${m.id}'),
+                    ),
+                  ],
+                ),
                 onTap: () => Navigator.pop(ctx, m.id),
               ),
           ],
@@ -1548,6 +1650,29 @@ class _HomeMapScreenState extends State<HomeMapScreen>
     if (choice == 'group') {
       await _showGroupCallPicker(members);
       return;
+    }
+    // v0.6.34 fault #8: a row button was tapped — call that member
+    // directly with the chosen type (no second sheet). Same
+    // error-Snackbar + open-call-screen pattern as _showCallMenu.
+    for (final type in CallType.values) {
+      final prefix = '${type.name}:';
+      if (choice.startsWith(prefix)) {
+        final target = others
+            .where((m) => m.id == choice.substring(prefix.length))
+            .toList();
+        if (target.isEmpty) return;
+        final calls = context.read<CallService>();
+        final error = await calls.startCall(callees: target, type: type);
+        if (!mounted) return;
+        if (error != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(error)),
+          );
+          return;
+        }
+        _openCallScreen();
+        return;
+      }
     }
     final target = others.where((m) => m.id == choice).toList();
     if (target.isEmpty) return;
@@ -1570,6 +1695,11 @@ class _HomeMapScreenState extends State<HomeMapScreen>
       return;
     }
     final selected = <String>{};
+    // v0.6.34 fault #8: the audio/video buttons are disabled for a
+    // real reason only (nothing selected, or already in a call) —
+    // and the reason is shown inline, never a silent dead button.
+    final inCall =
+        context.read<CallService>().state != CallUiState.idle;
     final type = await showDialog<CallType>(
       context: context,
         builder: (ctx) => StatefulBuilder(
@@ -1592,6 +1722,16 @@ class _HomeMapScreenState extends State<HomeMapScreen>
                     });
                   },
                 ),
+              if (selected.isEmpty)
+                Text(
+                  t('scr_homePickMemberFirst'),
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+              if (selected.isNotEmpty && inCall)
+                Text(
+                  t('scr_homeAlreadyInCall'),
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
             ],
           ),
           actions: [
@@ -1600,16 +1740,18 @@ class _HomeMapScreenState extends State<HomeMapScreen>
               child: Text(t('cancel')),
             ),
             FilledButton.icon(
-              onPressed: selected.isEmpty
-                  ? null
-                  : () => Navigator.pop(ctx, CallType.audio),
+              onPressed: callButtonsEnabled(
+                      hasSelection: selected.isNotEmpty, inCall: inCall)
+                  ? () => Navigator.pop(ctx, CallType.audio)
+                  : null,
               icon: const Icon(Icons.call),
               label: Text(t('scr_homeAudioCallBtn')),
             ),
             FilledButton.icon(
-              onPressed: selected.isEmpty
-                  ? null
-                  : () => Navigator.pop(ctx, CallType.video),
+              onPressed: callButtonsEnabled(
+                      hasSelection: selected.isNotEmpty, inCall: inCall)
+                  ? () => Navigator.pop(ctx, CallType.video)
+                  : null,
               icon: const Icon(Icons.videocam),
               label: Text(t('scr_homeVideoCallBtn')),
             ),
@@ -1791,6 +1933,17 @@ class _HomeMapScreenState extends State<HomeMapScreen>
           : tf('scr_homeSosSentSmsMany', {'count': smsSent});
     } else if (rtdbSent && smsDenied && smsNeeded) {
       message = t('scr_homeSosSmsBlocked');
+    } else if (rtdbSent && smsNeeded && smsSent == 0 && !smsThrottled) {
+      // v0.6.34 QA: SMS was needed and nothing went out, but the
+      // old code fell through to plain "SOS sent" — the user
+      // believed the SMS reached their family when it did not.
+      // Say so plainly so they can retry.
+      message = t('scr_homeSosSmsFailed');
+    } else if (rtdbSent && viaSms && !smsNeeded && !smsThrottled) {
+      // v0.6.34 QA: same lie the other way — nobody has a mobile
+      // number saved, so no SMS could be sent at all, yet the old
+      // "SOS sent" hid it.
+      message = t('scr_homeSosNoNumbers');
     } else if (rtdbSent) {
       message = t('sosSent');
     } else if (smsSent > 0) {
