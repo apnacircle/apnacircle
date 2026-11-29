@@ -1,4 +1,6 @@
 import 'package:apnacircle/core/join_request.dart';
+import 'package:apnacircle/services/family_service.dart';
+import 'office_hours_test_helper.dart';
 import 'package:apnacircle/core/language_service.dart';
 import 'package:apnacircle/main.dart';
 import 'package:apnacircle/models/circle.dart';
@@ -339,6 +341,7 @@ void main() {
       await setup.load();
       final auth = AuthService();
       final sync = SyncService(auth);
+      final family = FamilyService()..attachSync(sync);
       final joinRequests = JoinRequestService(sync: sync, auth: auth);
       await joinRequests.load();
       await tester.pumpWidget(
@@ -350,6 +353,12 @@ void main() {
             ChangeNotifierProvider.value(value: pin),
             ChangeNotifierProvider.value(value: auth),
             ChangeNotifierProvider.value(value: sync),
+            ChangeNotifierProvider.value(value: family),
+            // v0.6.37: ApnaCircleApp watches OfficeHoursService
+            // (the app always provides it).
+            ChangeNotifierProvider.value(
+              value: testOfficeHours(sync: sync, family: family),
+            ),
             ChangeNotifierProvider.value(value: setup),
           ],
           child: const ApnaCircleApp(),
