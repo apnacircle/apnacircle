@@ -232,6 +232,39 @@ Map<String, dynamic> iceCandidatePayload({
   );
 }
 
+/// The mesh rule (v0.6.34): of any two participants, the SMALLER
+/// uid offers the connection and the larger one answers. Exactly
+/// one offer per pair — if both sides offered, two peer
+/// connections would be built and the answers would fight (each
+/// side's last-written answer wins while ICE candidates from both
+/// connections interleave). Every offer site in call_service.dart
+/// must use this — never an inline comparison.
+bool shouldOfferTo(String myUid, String peerUid) =>
+    myUid.compareTo(peerUid) < 0;
+
+/// Speakerphone default (v0.6.34): a video call starts on the
+/// speaker (both hands free, like every video-call app); an audio
+/// call starts on the earpiece. The in-call Speaker button still
+/// toggles it either way.
+bool speakerphoneDefaultFor(CallType type) => type == CallType.video;
+
+/// Call buttons for a selected member (v0.6.34, fault #8): the
+/// audio and video buttons are enabled exactly when a member is
+/// selected (and no call is already in progress). A button that
+/// is disabled for a real reason must say so — never a dead button
+/// with no explanation.
+bool callButtonsEnabled({required bool hasSelection, required bool inCall}) =>
+    hasSelection && !inCall;
+
+/// Uids shown on the outgoing (dialing) title (v0.6.34, fault
+/// #4b): the people I am calling — never me. The old call site
+/// passed `incomingCall?.from ?? ''` as the uid to exclude, but
+/// incomingCall is null on the caller's side, so nobody was
+/// excluded and the title read "Sidra, Mujahid" on Mujahid's own
+/// phone. For a group call this is the other participants.
+List<String> outgoingTitleUids(CallInfo call, String myUid) =>
+    call.othersThan(myUid);
+
 /// WebRTC configuration: Google's free public STUN server only
 /// (see the honest limits at the top — no TURN in v1).
 Map<String, dynamic> get callRtcConfiguration => {
