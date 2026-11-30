@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/activation_code.dart';
 import '../core/join_request.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
@@ -252,6 +253,32 @@ class _JoinRequestOverlayState extends State<JoinRequestOverlay> {
       // Wrong PIN typed — confirm before allowing anyway.
       setState(() => _confirmKey = joinRequestKey(req));
       return;
+    }
+    if (allow) {
+      // v0.6.39: tier cap — do not approve a join the circle
+      // cannot hold (free 10, silver 10, gold 20, platinum 40).
+      // The server rules refuse the member-node write anyway, so
+      // this is the parent-side friendly stop BEFORE the approval
+      // is sent (a count of -1 = could not read: never block on
+      // a read failure, the rules are the real gate).
+      final sync = context.read<SyncService>();
+      final count = await sync.fetchMemberCount(req.circleId);
+      final plan = await sync.fetchCirclePlan(req.circleId);
+      final cap = effectiveMemberCap(plan);
+      if (count >= 0 && count >= cap) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tf('circleFullTier', {
+                'count': count.toString(),
+                'cap': cap.toString(),
+              }),
+            ),
+          ),
+        );
+        return;
+      }
     }
     setState(() {
       _busy = true;
