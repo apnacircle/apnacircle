@@ -1,3 +1,5 @@
+import '../core/activation_code.dart';
+
 /// A family circle (v0.3, 22 Nov 2026).
 ///
 /// One person can be a MEMBER in one circle and ADMIN (parent) of
@@ -17,23 +19,38 @@ class CircleInfo {
   final String inviteCode; // 6 digits, e.g. '482913'
   final DateTime? createdAt;
 
+  /// Paid plan on this circle, or null = no plan (free, cap 10).
+  /// Parsed from `circles/{id}/info/plan` by SyncService
+  /// (v0.6.39 — activation codes). An expired plan is still
+  /// stored here; the CAP falls back to 10, members stay.
+  final CirclePlan? plan;
+
   const CircleInfo({
     required this.id,
     required this.name,
     this.role = 'parent',
     this.inviteCode = '',
     this.createdAt,
+    this.plan,
   });
 
   bool get isAdmin => role == 'parent';
 
-  CircleInfo copyWith({String? name, String? role, String? inviteCode}) =>
+  CircleInfo copyWith({
+    String? name,
+    String? role,
+    String? inviteCode,
+    // A null plan means "keep the existing one" — plans are only
+    // ever SET (redemption), never cleared, so this is enough.
+    CirclePlan? plan,
+  }) =>
       CircleInfo(
         id: id,
         name: name ?? this.name,
         role: role ?? this.role,
         inviteCode: inviteCode ?? this.inviteCode,
         createdAt: createdAt,
+        plan: plan ?? this.plan,
       );
 
   Map<String, dynamic> toJson() => {
@@ -42,6 +59,7 @@ class CircleInfo {
         'role': role,
         'inviteCode': inviteCode,
         'createdAt': createdAt?.toIso8601String(),
+        if (plan != null) 'plan': plan!.toMap(),
       };
 
   factory CircleInfo.fromJson(Map<String, dynamic> j) => CircleInfo(
@@ -52,6 +70,7 @@ class CircleInfo {
         createdAt: j['createdAt'] == null
             ? null
             : DateTime.parse(j['createdAt'] as String),
+        plan: CirclePlan.tryFromMap(j['plan']),
       );
 }
 
