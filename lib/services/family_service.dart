@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/activation_code.dart';
 import '../core/alerts.dart';
 import '../core/call_member_cache.dart';
-import '../core/constants.dart';
 import '../core/location_service.dart';
 import '../core/member_phone.dart';
 import '../core/removal_detection.dart';
@@ -48,7 +48,16 @@ class FamilyService extends ChangeNotifier {
   final List<Member> _members = [];
   List<Member> get members => List.unmodifiable(_members);
   int get memberCount => _members.length;
-  bool get isFull => _members.length >= AppConstants.maxFamilyMembers;
+
+  /// Member cap for the ACTIVE circle (v0.6.39): the paid tier's
+  /// cap while its plan is live, otherwise the free cap (10).
+  /// Demo mode (no sync / no active circle) is always 10.
+  int get memberCap {
+    final plan = _sync?.activeCircle?.plan;
+    return effectiveMemberCap(plan);
+  }
+
+  bool get isFull => _members.length >= memberCap;
 
   Member? get me => _members.isEmpty ? null : _members.first;
 
@@ -154,8 +163,9 @@ class FamilyService extends ChangeNotifier {
   }
 
   /// Add a member. Returns false (and adds nobody) when the circle
-  /// is already full at 10 — enforced here AND on the server.
-  /// In synced mode the member node is also written to RTDB.
+  /// is already full for its plan (free 10, silver 10, gold 20,
+  /// platinum 40 — see [memberCap]) — enforced here AND on the
+  /// server. In synced mode the member node is also written to RTDB.
   bool addMember(Member member) {
     if (isFull) return false;
     if (_members.any((m) => m.phone == member.phone)) return false;
