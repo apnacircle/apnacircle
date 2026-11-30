@@ -803,4 +803,52 @@ const Map<String, String> enStrings = {
   // v0.6.38: PIN gate on setting/changing the office hours.
   'office_pinTitle': 'Parent PIN — office hours',
   'office_pinWrong': 'Wrong PIN — office hours were not changed.',
+  // v0.6.39: activation codes + tiered per-circle plans.
+  'planTiers': 'Plans for circles',
+  'planTierSilver': 'Silver — \$5/year · up to 10 members',
+  'planTierGold': 'Gold — \$10/year · up to 20 members',
+  'planTierPlatinum': 'Platinum — \$20/year · up to 40 members',
+  'planCurrent': 'This circle’s plan',
+  'planNone': 'No paid plan — free, up to 10 members.',
+  'planExpiresOn': 'Expires on',
+  'planExpired':
+      'Expired — back to 10 members. Existing members stay.',
+  'planMembersUpTo': 'Up to {count} members',
+  'planNoCircle': 'No circle is active yet.',
+  'planJazzcashCardHowto':
+      'Pay with JazzCash: add your JazzCash debit card in the Play Store (profile → Payments & subscriptions → Payment methods). The payment still goes through Google Play.',
+  'code_title': 'Have a code?',
+  'code_hint': 'Enter your activation code',
+  'code_redeem': 'Redeem',
+  'code_redeemed': 'Plan activated on this circle for 1 year.',
+  'code_unknown': 'This code does not exist. Check it and try again.',
+  'code_used': 'This code was already used.',
+  'code_badFormat':
+      'That does not look like a code — 12 letters and numbers.',
+  'code_notAdmin': 'Only this circle’s admin can use a code here.',
+  'code_noCircle': 'No circle is active yet.',
+  'code_failed':
+      'Could not use the code. Check your connection and try again.',
+  'code_signInFirst': 'Sign in first.',
+  'code_badTier': 'That plan does not exist.',
+  'code_generateTitle': 'Generate activation codes',
+  'code_generateNote':
+      'Codes are for the plans you sell. Anyone who sees a code can use it before your buyer — send each code privately, only to its buyer.',
+  'code_generate': 'Generate code',
+  'code_generated': 'Code generated — copy it and send it to the buyer.',
+  'code_generateFailed': 'Could not generate a code. Try again.',
+  'code_claimedByOther':
+      'Codes are already managed by another account. Only the first account can generate codes.',
+  'code_myCodes': 'My codes',
+  'code_unused': 'Unused',
+  'code_usedBy': 'Used on {circle}',
+  'code_copy': 'Copy',
+  'code_copied': 'Code copied.',
+  'code_noCodesYet': 'No codes yet.',
+  'code_pinTitle': 'Parent PIN — activation codes',
+  'code_pinWrong': 'Wrong PIN — codes were not opened.',
+  'circleFullTier':
+      'Circle is full ({count}/{cap}). Remove a member to add another.',
+  'svc_joinCircleFull':
+      'This circle is full for its plan. Ask the admin to remove a member or upgrade the plan.',
 };
