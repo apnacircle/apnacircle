@@ -209,6 +209,11 @@ void main() {
       await pumpPlan(tester, trial);
       expect(find.text('Start 7-day free trial'), findsOneWidget);
       expect(find.text('Free trial active'), findsNothing);
+      // v0.6.39: the plan + tiers cards sit above the trial card,
+      // so it is below the fold — scroll it into view before
+      // tapping (below-fold taps need ensureVisible).
+      await tester.ensureVisible(find.text('Start 7-day free trial'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Start 7-day free trial'));
       await tester.pumpAndSettle();
       expect(find.text('Free trial active'), findsOneWidget);
