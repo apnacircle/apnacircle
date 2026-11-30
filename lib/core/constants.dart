@@ -10,6 +10,21 @@ class AppConstants {
   static const String planPriceUsdPerYear = '\$5/year';
   static const double planPriceUsd = 5;
 
+  /// Tiered per-circle plans (v0.6.39, user order 30 Nov 2026):
+  /// Silver $5/year (10 members), Gold $10/year (20), Platinum
+  /// $20/year (40). A circle WITHOUT a plan stays free with the
+  /// 10-member cap — paid tiers only RAISE the cap, never lock
+  /// anything. See lib/core/activation_code.dart for the logic.
+  static const double planSilverUsd = 5;
+  static const double planGoldUsd = 10;
+  static const double planPlatinumUsd = 20;
+  static const int maxSilverMembers = 10;
+  static const int maxGoldMembers = 20;
+  static const int maxPlatinumMembers = 40;
+
+  /// One year of plan, in milliseconds (365 days).
+  static const int planDurationMs = 365 * 24 * 60 * 60 * 1000;
+
   /// Google Play Billing product id for the Family plan (v0.5).
   /// The product must exist in Play Console before a REAL purchase
   /// works — until then the store reports "product not found" and
