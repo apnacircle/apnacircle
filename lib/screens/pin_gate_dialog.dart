@@ -118,6 +118,43 @@ Future<void> askParentPinForProtectionRemoval(
   await askParentPin(context, expectedHash: hash, onUnlocked: onUnlocked);
 }
 
+/// Ask for the parent PIN before opening the activation-code
+/// section (v0.6.39, user order 30 Nov 2026: the owner generates
+/// codes for plans he sells — only the parent may do it).
+///
+/// Same resolve + fail-closed shape as the office-hours gate:
+/// the PIN stored on THIS phone first (the owner's phone has it),
+/// otherwise the circle's stored parent PIN hash from the server.
+/// When NO hash can be found at all, the section stays closed —
+/// blocked with a plain message, never let through unverified.
+/// A wrong PIN shows the codes-specific error inside the prompt.
+Future<void> askParentPinForCodes(
+  BuildContext context, {
+  required SyncService sync,
+  required PinService pin,
+  required VoidCallback onUnlocked,
+}) async {
+  final isUrdu = context.read<LanguageService>().isUrdu;
+  String t(String key) => tr(isUrdu, key);
+  final hash = await resolveParentPinHash(sync: sync, pin: pin);
+  if (!context.mounted) return;
+  if (hash == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(t('scr_pinGateNotFound')),
+      ),
+    );
+    return;
+  }
+  await askParentPin(
+    context,
+    expectedHash: hash,
+    titleKey: 'code_pinTitle',
+    wrongPinKey: 'code_pinWrong',
+    onUnlocked: onUnlocked,
+  );
+}
+
 /// Ask for the parent PIN before setting or changing the office
 /// hours (v0.6.38, user order 30 Nov 2026: "jab bhi time set
 /// karna ho to password / PIN se set ho").
