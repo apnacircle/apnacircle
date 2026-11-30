@@ -6,6 +6,7 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/activation_code.dart';
 import '../core/alerts.dart';
 import '../core/app_lock_service.dart';
 import '../core/chat_paging.dart';
@@ -434,6 +435,7 @@ class SyncService extends ChangeNotifier {
         createdAt: info['createdAt'] == null
             ? null
             : DateTime.parse(info['createdAt'] as String),
+        plan: CirclePlan.tryFromMap(info['plan']),
       );
       _myCircles.removeWhere((c) => c.id == circleId);
       _myCircles.add(circle);
@@ -471,6 +473,7 @@ class SyncService extends ChangeNotifier {
           createdAt: info['createdAt'] == null
               ? null
               : DateTime.parse(info['createdAt'] as String),
+          plan: CirclePlan.tryFromMap(info['plan']),
         ));
       }
       _myCircles
@@ -1162,6 +1165,329 @@ class SyncService extends ChangeNotifier {
       debugPrint('ApnaCircle: fetchPinHash failed ($e)');
       return null;
     }
+  }
+
+  // --- Activation codes + tiered plans (v0.6.39) ---
+
+  /// Fetch a circle's paid plan (null = no plan, free, cap 10).
+  /// Best effort, never throws — a read failure is "no plan",
+  /// and the server rules are the real gate anyway.
+  Future<CirclePlan?> fetchCirclePlan(String circleId) async {
+    if (!isAvailable) return null;
+    try {
+      final snap =
+          await _root.child(FirebaseConfig.circleInfoPath(circleId)).get();
+      if (!snap.exists) return null;
+      return CirclePlan.tryFromMap(asMap(snap.value)['plan']);
+    } catch (e) {
+      debugPrint('ApnaCircle: fetchCirclePlan failed ($e)');
+      return null;
+    }
+  }
+
+  /// How many member nodes a circle has right now (-1 = could not
+  /// read). The caller must BE a member of the circle (the
+  /// circle-level read rule requires membership) — the parent
+  /// approving a join request can read it; a joiner cannot, which
+  /// is why the joiner's cap is enforced by the server rules.
+  Future<int> fetchMemberCount(String circleId) async {
+    if (!isAvailable) return -1;
+    try {
+      final snap = await _root
+          .child(FirebaseConfig.circleMembersPath(circleId))
+          .get();
+      if (!snap.exists || snap.value == null) return 0;
+      return asMap(snap.value).length;
+    } catch (e) {
+      debugPrint('ApnaCircle: fetchMemberCount failed ($e)');
+      return -1;
+    }
+  }
+
+  /// Claim the code-admin (first-claim-wins). Returns true when
+  /// THIS user is the code-admin afterwards — already claimed, or
+  /// claimed now. False when someone else claimed first (the
+  /// rules deny the write) or when offline. The claim is global
+  /// and once-only: the owner claims once, on any phone; every
+  /// later generation checks it. A wrong claim is fixed in the
+  /// Firebase console by editing `admins` (see README).
+  ///
+  /// HONEST LIMIT: the claim is a plain set(), not a transaction —
+  /// two phones claiming in the SAME instant could both land.
+  /// In practice the owner claims once, alone, so the window
+  /// does not matter; the rules still stop every LATER claim.
+  Future<bool> claimCodeAdmin() async {
+    if (!isAvailable) return false;
+    try {
+      final snap =
+          await _root.child(FirebaseConfig.adminPath(uid!)).get();
+      if (snap.exists) return true;
+      await _root.child(FirebaseConfig.adminPath(uid!)).set({
+        'claimedAt': DateTime.now().millisecondsSinceEpoch,
+      });
+      return true;
+    } catch (e) {
+      debugPrint('ApnaCircle: claimCodeAdmin failed ($e)');
+      return false;
+    }
+  }
+
+  /// Generate one activation code for [tier] ('silver' | 'gold' |
+  /// 'platinum'). Caller must have claimed code-admin first
+  /// ([claimCodeAdmin]) — otherwise the rules deny the write.
+  /// Returns (code, null) on success, (null, errorKey) on
+  /// failure. A collision (code already exists) is retried with
+  /// a fresh code, up to 5 times; anything else fails at once.
+  /// The code record AND the owner's index entry are written in
+  /// one multi-path update, so a code never exists without its
+  /// owner entry.
+  Future<(String?, String?)> generateActivationCode(String tier) async {
+    if (!isAvailable) return (null, 'code_signInFirst');
+    if (!isValidTier(tier)) return (null, 'code_badTier');
+    try {
+      final adminSnap =
+          await _root.child(FirebaseConfig.adminPath(uid!)).get();
+      if (!adminSnap.exists) return (null, 'code_notAdmin');
+    } catch (e) {
+      return (null, 'code_generateFailed');
+    }
+    for (var attempt = 0; attempt < 5; attempt++) {
+      final code = newActivationCode();
+      final record = ActivationCodeRecord(
+        code: code,
+        plan: tier,
+        createdBy: uid!,
+        createdAtMs: DateTime.now().millisecondsSinceEpoch,
+      );
+      try {
+        await _root.update({
+          FirebaseConfig.activationCodePath(code): record.toMap(),
+          '${FirebaseConfig.adminCodesPath(uid!)}/$code': true,
+        });
+        return (code, null);
+      } catch (e) {
+        debugPrint('ApnaCircle: generateActivationCode retry ($e)');
+      }
+    }
+    return (null, 'code_generateFailed');
+  }
+
+  /// My generated codes, newest first. Reads my index
+  /// (`admins/{uid}/codes`) then each code record — the full
+  /// `activationCodes` node is deliberately NOT listable (any
+  /// signed-in user could otherwise redeem codes they never
+  /// paid for). Best effort: unreadable codes are skipped.
+  Future<List<ActivationCodeRecord>> fetchMyCodes() async {
+    if (!isAvailable) return [];
+    try {
+      final indexSnap = await _root
+          .child(FirebaseConfig.adminCodesPath(uid!))
+          .get();
+      if (!indexSnap.exists || indexSnap.value == null) return [];
+      final codes = asMap(indexSnap.value).keys.toList();
+      final out = <ActivationCodeRecord>[];
+      for (final code in codes) {
+        try {
+          final snap = await _root
+              .child(FirebaseConfig.activationCodePath(code))
+              .get();
+          if (!snap.exists) continue;
+          final record = ActivationCodeRecord.tryFromMap(
+            asMap(snap.value),
+            code: code,
+          );
+          if (record != null) out.add(record);
+        } catch (_) {
+          // One unreadable code must not hide the rest.
+        }
+      }
+      out.sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
+      return out;
+    } catch (e) {
+      debugPrint('ApnaCircle: fetchMyCodes failed ($e)');
+      return [];
+    }
+  }
+
+  /// Read one activation code record by key (null = unknown
+  /// code). Split out of [redeemActivationCode] so tests can run
+  /// the redeem flow against a fake database (no Firebase in
+  /// tests).
+  @visibleForTesting
+  Future<ActivationCodeRecord?> readActivationCode(String code) async {
+    final snap =
+        await _root.child(FirebaseConfig.activationCodePath(code)).get();
+    if (!snap.exists) return null;
+    return ActivationCodeRecord.tryFromMap(asMap(snap.value), code: code);
+  }
+
+  /// Step 1 of the two-step redeem: consume the code for
+  /// [circleId] — usedBy = me, usedAt = [usedAtMs], circleId.
+  /// The rules allow this ONLY while the code is still unused
+  /// AND the named circle was created by me; anything else
+  /// throws (denied). Split out for tests, same as
+  /// [readActivationCode].
+  @visibleForTesting
+  Future<void> consumeActivationCode(
+    String code,
+    String circleId,
+    int usedAtMs,
+  ) async {
+    await _root.update({
+      '${FirebaseConfig.activationCodePath(code)}/usedBy': uid,
+      '${FirebaseConfig.activationCodePath(code)}/usedAt': usedAtMs,
+      '${FirebaseConfig.activationCodePath(code)}/circleId': circleId,
+    });
+  }
+
+  /// Step 2 of the two-step redeem: write the plan, bound to the
+  /// COMMITTED code record. The rules re-check every field
+  /// against `activationCodes/{code}` (see
+  /// [isPlanWriteAllowedByCode]) — a plan naming a code that was
+  /// never consumed, or consumed by someone else / for another
+  /// circle, is denied server-side. Split out for tests.
+  @visibleForTesting
+  Future<void> writeCirclePlan(String circleId, CirclePlan plan) async {
+    await _root.child(FirebaseConfig.circlePlanPath(circleId)).set(
+          plan.toMap(),
+        );
+  }
+
+  /// Redeem an activation code on the ACTIVE circle. Returns
+  /// (true, null) on success, (false, l10n error key) on failure.
+  /// Guards (from the live code record, see
+  /// [redemptionGuard]): no active circle, not this circle's
+  /// admin, unknown code, already-used code, bad shape.
+  ///
+  /// TWO-STEP redeem (v0.6.39 fix — the old single multi-path
+  /// update is gone): RTDB rules read `root` as the PRE-write
+  /// state, so a plan rule could never see that the same update
+  /// also consumed the code — a tampered client could write a
+  /// plan naming an UNUSED code and redeem it again on a second
+  /// circle. Now each step is validated against COMMITTED state:
+  /// step 1 consumes the code (rules: unused + circle is mine),
+  /// step 2 writes `circles/{id}/info/plan` (rules: the code
+  /// record shows usedBy == me, circleId == this circle, tier
+  /// matches, redeemedAt == usedAt, expiresAt == usedAt + 365
+  /// days). One code can never unlock two circles.
+  ///
+  /// Recovery: if step 1 landed but step 2 did not (crash,
+  /// offline, killed app), a later re-redeem of the same code by
+  /// the same user for the same circle is NOT "already used" —
+  /// it completes step 2 (see [isRecoveryRedeem]). The user
+  /// sees the same success message; the recovery is logged.
+  Future<(bool, String?)> redeemActivationCode(String rawCode) async {
+    if (!isAvailable) return (false, 'code_signInFirst');
+    final circle = activeCircle;
+    if (circle == null) return (false, 'code_noCircle');
+    if (!circle.isAdmin) return (false, 'code_notAdmin');
+    final code = normalizeActivationCode(rawCode);
+    if (!isValidActivationCodeFormat(code)) {
+      return (false, 'code_badFormat');
+    }
+    try {
+      final record = await readActivationCode(code);
+      // Recovery first: step 1 already landed for me on this
+      // circle — complete step 2 instead of failing as "used".
+      if (record != null &&
+          isRecoveryRedeem(
+            record: record,
+            myUid: uid!,
+            circleId: circle.id,
+          )) {
+        debugPrint(
+          'ApnaCircle: redeemActivationCode recovery — code $code '
+          'was consumed by me for ${circle.id}, completing step 2',
+        );
+        return await _completePlanWrite(circle, record);
+      }
+      final guard = redemptionGuard(
+        hasCircle: true,
+        isAdmin: true,
+        codeExists: record != null,
+        codeUsed: record?.isUsed ?? false,
+      );
+      if (guard != null) return (false, guard);
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      // Step 1 — consume the code. The rules deny this if the
+      // code was taken between our read and this write (or the
+      // circle is not mine).
+      try {
+        await consumeActivationCode(code, circle.id, nowMs);
+      } catch (e) {
+        // Lost the race (or the rules denied us): re-read so the
+        // user hears the truth — 'code_used' when someone else
+        // took it in the meantime, 'code_failed' otherwise.
+        final fresh = await readActivationCode(code);
+        if (fresh != null && fresh.isUsed) return (false, 'code_used');
+        debugPrint('ApnaCircle: redeem step 1 failed ($e)');
+        return (false, 'code_failed');
+      }
+      // Step 2 — write the plan, bound to the now-COMMITTED
+      // code record (re-read so the timestamps come from the
+      // server-visible record, never a fresh clock).
+      final committed = await readActivationCode(code);
+      if (committed == null ||
+          !isRecoveryRedeem(
+            record: committed,
+            myUid: uid!,
+            circleId: circle.id,
+          )) {
+        debugPrint(
+          'ApnaCircle: redeem step 1 landed but the code is not '
+          'committed as mine for ${circle.id}',
+        );
+        return (false, 'code_failed');
+      }
+      return await _completePlanWrite(circle, committed);
+    } catch (e) {
+      debugPrint('ApnaCircle: redeemActivationCode failed ($e)');
+      return (false, 'code_failed');
+    }
+  }
+
+  /// Step 2, shared by the fresh path and the recovery path:
+  /// build the plan from the COMMITTED code record (tier +
+  /// usedAt from the record — the rules require redeemedAt ==
+  /// usedAt and expiresAt == usedAt + 365 days) and write it.
+  /// Returns (true, null) on success.
+  Future<(bool, String?)> _completePlanWrite(
+    CircleInfo circle,
+    ActivationCodeRecord record,
+  ) async {
+    final usedAtMs = record.usedAtMs;
+    if (usedAtMs == null) return (false, 'code_failed');
+    final plan = CirclePlan(
+      tier: record.plan,
+      expiresAtMs: planExpiryMs(usedAtMs),
+      code: record.code,
+      redeemedBy: uid!,
+      redeemedAtMs: usedAtMs,
+    );
+    // Defense in depth: the same checks the RTDB rule enforces
+    // server-side. Failing fast here changes nothing the server
+    // would allow — it only avoids a doomed write.
+    if (!isPlanWriteAllowedByCode(
+      plan: plan,
+      code: record,
+      myUid: uid!,
+      circleId: circle.id,
+    )) {
+      return (false, 'code_failed');
+    }
+    try {
+      await writeCirclePlan(circle.id, plan);
+    } catch (e) {
+      debugPrint('ApnaCircle: redeem step 2 failed ($e)');
+      return (false, 'code_failed');
+    }
+    final idx = _myCircles.indexWhere((c) => c.id == circle.id);
+    if (idx >= 0) {
+      _myCircles[idx] = _myCircles[idx].copyWith(plan: plan);
+      await _saveLocal();
+      notifyListeners();
+    }
+    return (true, null);
   }
 
   /// Cache the circle's parent PIN hash on THIS phone (v0.6.13,
