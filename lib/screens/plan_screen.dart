@@ -1,12 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../core/activation_code.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
 import '../models/trial.dart';
 import '../services/billing_service.dart';
+import '../services/pin_service.dart';
+import '../services/sync_service.dart';
 import '../services/trial_service.dart';
+import 'pin_gate_dialog.dart';
 
 /// Family plan screen.
 ///
@@ -28,12 +35,37 @@ import '../services/trial_service.dart';
 /// asks to subscribe — the circle and its data are NOT deleted, and
 /// no feature is silently locked by this screen (the app has no
 /// paid-plan gate today).
-class PlanScreen extends StatelessWidget {
+///
+/// v0.6.39 — tiered per-circle plans via activation codes: Silver
+/// \$5/year (10 members), Gold \$10/year (20), Platinum \$20/year
+/// (40). A circle WITHOUT a plan stays free with the 10-member cap
+/// — a paid tier only RAISES the cap, never locks anything. The
+/// buyer pays the owner OFF-app (e.g. WhatsApp + JazzCash /
+/// Easypaisa), the owner generates a code here, the buyer enters
+/// it in the "Have a code?" field, and the plan unlocks on the
+/// ACTIVE circle for 1 year.
+///
+/// PLAY POLICY BOUNDARY (hard): this screen NEVER steers to a
+/// non-Play payment — no button, link, webview or text pointing
+/// to website payment, JazzCash/Easypaisa wallet payment, or any
+/// external checkout. The only wallet mention is the how-to for
+/// adding a JazzCash DEBIT CARD as a Google Play payment method
+/// (that payment still flows through Play Billing, so it is
+/// allowed). Wallet-payment instructions live OUTSIDE the app only.
+class PlanScreen extends StatefulWidget {
   const PlanScreen({super.key});
 
+  @override
+  State<PlanScreen> createState() => _PlanScreenState();
+}
+
+class _PlanScreenState extends State<PlanScreen> {
+  /// Pakistan methods that can pay THROUGH Google Play (v0.6.39):
+  /// only debit/credit cards are Play payment methods in Pakistan.
+  /// A JazzCash WALLET payment is never offered here — the wallet
+  /// instructions live outside the app (see the class doc).
   static const _pakistanMethods = [
-    'JazzCash',
-    'Easypaisa',
+    'JazzCash debit card (Google Play)',
     'Bank transfer / debit card',
   ];
   static const _internationalMethods = [
@@ -42,16 +74,58 @@ class PlanScreen extends StatelessWidget {
     'PayPal (where available)',
   ];
 
+  final _codeCtrl = TextEditingController();
+  String? _selectedTier = tierSilver;
+  bool _codesOpen = false;
+  bool _codesBusy = false;
+  bool _redeeming = false;
+  List<ActivationCodeRecord>? _myCodes;
+  String? _lastCode;
+
+  @override
+  void dispose() {
+    _codeCtrl.dispose();
+    super.dispose();
+  }
+
+  String _tierKey(String tier) => switch (tier) {
+        tierGold => 'planTierGold',
+        tierPlatinum => 'planTierPlatinum',
+        _ => 'planTierSilver',
+      };
+
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageService>();
     final trial = context.watch<TrialService>();
     final billing = context.watch<BillingService>();
+    // SyncService is optional here: the trial tests (and demo
+    // mode) pump this screen with only Language/Trial/Billing
+    // provided. Without a sync there is no active circle, so the
+    // plan card says "no circle" and the admin-only redeem /
+    // generate sections stay hidden. In the real app SyncService
+    // is always provided above this screen.
+    SyncService? sync;
+    try {
+      sync = context.watch<SyncService>();
+    } on ProviderNotFoundException {
+      sync = null;
+    }
     String t(String key) => tr(lang.isUrdu, key);
+    String tf(String key, [Map<String, Object> args = const {}]) =>
+        trf(lang.isUrdu, key, args);
+    final isAdmin = sync?.activeCircle?.isAdmin ?? false;
 
-    return ListView(
+    // SingleChildScrollView (not ListView): the screen is short,
+    // and every child must be IN the tree — the PIN-gated code
+    // section sits below the fold, and a ListView only builds
+    // what is on screen, so its buttons would be untappable (and
+    // unfindable in tests) until scrolled to.
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      children: [
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
         Card(
           child: Padding(
             padding: const EdgeInsets.all(20),
@@ -83,6 +157,16 @@ class PlanScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+        _currentPlanCard(context, sync, lang.isUrdu),
+        const SizedBox(height: 16),
+        _tiersCard(t),
+        const SizedBox(height: 16),
+        if (isAdmin && sync != null) ...[
+          _redeemCard(context, sync, t),
+          const SizedBox(height: 16),
+          _generateCodesCard(context, sync, t, tf),
+          const SizedBox(height: 16),
+        ],
         _trialCard(context, trial, billing, t),
         const SizedBox(height: 16),
         Text(t('paymentMethods'),
@@ -90,6 +174,7 @@ class PlanScreen extends StatelessWidget {
         const SizedBox(height: 8),
         Text(t('pakistan'), style: const TextStyle(fontWeight: FontWeight.bold)),
         for (final m in _pakistanMethods) ListTile(title: Text(m)),
+        Text(t('planJazzcashCardHowto')),
         Text(t('international'),
             style: const TextStyle(fontWeight: FontWeight.bold)),
         for (final m in _internationalMethods) ListTile(title: Text(m)),
@@ -100,7 +185,328 @@ class PlanScreen extends StatelessWidget {
           onPressed: () => billing.restorePurchases(),
           child: Text(t('restorePurchases')),
         ),
-      ],
+        ],
+      ),
+    );
+  }
+
+  /// The ACTIVE circle's plan (v0.6.39): tier + member cap +
+  /// expiry, or "no paid plan" (free, 10), or "expired" (back to
+  /// 10 — existing members stay, the text says so).
+  Widget _currentPlanCard(
+    BuildContext context,
+    SyncService? sync,
+    bool isUrdu,
+  ) {
+    String t(String key) => tr(isUrdu, key);
+    String tf(String key, [Map<String, Object> args = const {}]) =>
+        trf(isUrdu, key, args);
+    final circle = sync?.activeCircle;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(t('planCurrent'),
+                style: const TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            if (circle == null) ...[
+              Text(t('planNoCircle')),
+            ] else ...[
+              Text(circle.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              if (circle.plan == null) ...[
+                Text(t('planNone')),
+              ] else ...[
+                Text(t(_tierKey(circle.plan!.tier))),
+                Text(tf('planMembersUpTo', {
+                  'count': tierMemberCap(circle.plan!.tier).toString(),
+                })),
+                const SizedBox(height: 4),
+                if (circle.plan!.isActiveAt(
+                  DateTime.now().millisecondsSinceEpoch,
+                ))
+                  Text(
+                    '${t('planExpiresOn')} ${DateFormat.yMMMd().format(
+                      DateTime.fromMillisecondsSinceEpoch(
+                        circle.plan!.expiresAtMs,
+                      ),
+                    )}',
+                  )
+                else
+                  Text(
+                    t('planExpired'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.red,
+                    ),
+                  ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The three tiers + prices (v0.6.39). No buy buttons here —
+  /// tiers are unlocked with an activation code, not with Play
+  /// Billing (the Family plan above keeps the Play Billing path).
+  Widget _tiersCard(String Function(String) t) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(t('planTiers'),
+                style: const TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text(t('planTierSilver')),
+            Text(t('planTierGold')),
+            Text(t('planTierPlatinum')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// "Have a code?" (v0.6.39, admin only): the buyer enters the
+  /// code the owner gave them off-app. On success the plan
+  /// unlocks on the ACTIVE circle for 1 year; the screen rebuilds
+  /// (SyncService notifies) to show the new plan above.
+  Widget _redeemCard(
+    BuildContext context,
+    SyncService sync,
+    String Function(String) t,
+  ) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(t('code_title'),
+                style: const TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _codeCtrl,
+              textCapitalization: TextCapitalization.characters,
+              decoration: InputDecoration(
+                labelText: t('code_hint'),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _redeeming ? null : () => _redeem(context, sync, t),
+              child: Text(t('code_redeem')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _redeem(
+    BuildContext context,
+    SyncService sync,
+    String Function(String) t,
+  ) async {
+    setState(() => _redeeming = true);
+    final (ok, err) = await sync.redeemActivationCode(_codeCtrl.text);
+    if (!context.mounted) return;
+    setState(() => _redeeming = false);
+    if (ok) {
+      _codeCtrl.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('code_redeemed'))),
+      );
+    } else {
+      _showMessage(context, t(err ?? 'code_failed'));
+    }
+  }
+
+  /// Generate activation codes (v0.6.39, admin only). Opening the
+  /// section needs the parent PIN (askParentPinForCodes) and the
+  /// first opener claims code-admin (first-claim-wins, see
+  /// SyncService.claimCodeAdmin). The owner then picks a tier,
+  /// generates a code, copies it and sends it to the buyer
+  /// privately. The list below shows every code generated by
+  /// this owner, with its status.
+  Widget _generateCodesCard(
+    BuildContext context,
+    SyncService sync,
+    String Function(String) t,
+    String Function(String, [Map<String, Object>]) tf,
+  ) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(t('code_generateTitle'),
+                style: const TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text(t('code_generateNote')),
+            const SizedBox(height: 12),
+            if (!_codesOpen)
+              FilledButton(
+                onPressed:
+                    _codesBusy ? null : () => _openCodes(context, sync, t),
+                child: Text(t('code_generateTitle')),
+              ),
+            if (_codesOpen) ...[
+              DropdownButton<String>(
+                value: _selectedTier,
+                items: [
+                  for (final tier in [tierSilver, tierGold, tierPlatinum])
+                    DropdownMenuItem(
+                      value: tier,
+                      child: Text(t(_tierKey(tier))),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _selectedTier = v),
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed:
+                    _codesBusy ? null : () => _generate(context, sync, t),
+                child: Text(t('code_generate')),
+              ),
+              if (_lastCode != null) ...[
+                const SizedBox(height: 12),
+                SelectableText(
+                  formatActivationCode(_lastCode!),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _copyCode(_lastCode!, t),
+                  child: Text(t('code_copy')),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Text(t('code_myCodes'),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              if (_myCodes == null || _myCodes!.isEmpty)
+                Text(t('code_noCodesYet'))
+              else
+                for (final record in _myCodes!)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(formatActivationCode(record.code)),
+                    subtitle: Text(
+                      record.isUsed
+                          ? tf('code_usedBy', {
+                              'circle': _circleName(
+                                sync,
+                                record.circleId,
+                              ),
+                            })
+                          : t('code_unused'),
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.copy),
+                      tooltip: t('code_copy'),
+                      onPressed: () => _copyCode(record.code, t),
+                    ),
+                  ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _circleName(SyncService sync, String? circleId) {
+    if (circleId == null) return '?';
+    for (final c in sync.myCircles) {
+      if (c.id == circleId) return c.name;
+    }
+    return circleId;
+  }
+
+  Future<void> _openCodes(
+    BuildContext context,
+    SyncService sync,
+    String Function(String) t,
+  ) async {
+    final pin = context.read<PinService>();
+    await askParentPinForCodes(
+      context,
+      sync: sync,
+      pin: pin,
+      onUnlocked: () => unawaited(_claimAndLoadCodes(context, sync, t)),
+    );
+  }
+
+  Future<void> _claimAndLoadCodes(
+    BuildContext context,
+    SyncService sync,
+    String Function(String) t,
+  ) async {
+    setState(() => _codesBusy = true);
+    final claimed = await sync.claimCodeAdmin();
+    if (!context.mounted) return;
+    if (!claimed) {
+      setState(() => _codesBusy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('code_claimedByOther'))),
+      );
+      return;
+    }
+    final codes = await sync.fetchMyCodes();
+    if (!context.mounted) return;
+    setState(() {
+      _codesBusy = false;
+      _codesOpen = true;
+      _myCodes = codes;
+    });
+  }
+
+  Future<void> _generate(
+    BuildContext context,
+    SyncService sync,
+    String Function(String) t,
+  ) async {
+    final tier = _selectedTier ?? tierSilver;
+    setState(() => _codesBusy = true);
+    final (code, err) = await sync.generateActivationCode(tier);
+    final codes = await sync.fetchMyCodes();
+    if (!context.mounted) return;
+    setState(() => _codesBusy = false);
+    if (code == null) {
+      _showMessage(context, t(err ?? 'code_generateFailed'));
+      return;
+    }
+    setState(() {
+      _lastCode = code;
+      _myCodes = codes;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(t('code_generated'))),
+    );
+  }
+
+  Future<void> _copyCode(String code, String Function(String) t) async {
+    // Capture the messenger BEFORE the await — no BuildContext
+    // use across the async gap at all.
+    final messenger = ScaffoldMessenger.of(context);
+    await Clipboard.setData(
+      ClipboardData(text: formatActivationCode(code)),
+    );
+    messenger.showSnackBar(
+      SnackBar(content: Text(t('code_copied'))),
     );
   }
 
