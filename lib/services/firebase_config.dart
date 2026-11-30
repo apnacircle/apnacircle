@@ -56,6 +56,15 @@ class FirebaseConfig {
   ///   circles/{circleId}/chat                 — family chat messages
   ///   circles/{circleId}/events               — SOS / battery / phone-off
   ///   circles/{circleId}/info                 — name, invite code, PIN hash
+  ///   circles/{circleId}/info/plan             — paid plan (v0.6.39):
+  ///                                             {tier, expiresAt, code,
+  ///                                             redeemedBy, redeemedAt}
+  ///   circles/{circleId}/info/office           — office hours (v0.6.37)
+  ///   activationCodes/{12-char code}           — activation code (v0.6.39):
+  ///                                             {plan, createdBy, createdAt,
+  ///                                             usedBy?, usedAt?, circleId?}
+  ///   admins/{uid}                             — code-admin claim (v0.6.39):
+  ///                                             {claimedAt, codes: {CODE: true}}
   ///   trials/{deviceHash}                    — 7-day free trial, ONCE PER
   ///                                             DEVICE (trialUsed, trialStartedAt,
   ///                                             trialEndsAt, epoch ms; key is the
@@ -103,6 +112,24 @@ class FirebaseConfig {
   /// Free-trial node for one device. The key is the SHA-256 hash of
   /// the Android ID (never the raw id) — see DeviceIdService.
   static String trialPath(String deviceHash) => 'trials/$deviceHash';
+
+  /// Activation codes (v0.6.39): one node per code, keyed by the
+  /// 12-char code itself. The code IS the credential (same as
+  /// invites) — there is deliberately NO list read on the parent
+  /// node (see database.rules.json v8).
+  static const String activationCodesPath = 'activationCodes';
+  static String activationCodePath(String code) =>
+      'activationCodes/$code';
+
+  /// Code-admin claim + the owner's code index (v0.6.39).
+  /// `admins/{uid}` = {claimedAt, codes: {CODE: true}}.
+  static const String adminsPath = 'admins';
+  static String adminPath(String uid) => 'admins/$uid';
+  static String adminCodesPath(String uid) => 'admins/$uid/codes';
+
+  /// A circle's paid plan node (v0.6.39).
+  static String circlePlanPath(String circleId) =>
+      'circles/$circleId/info/plan';
 
   /// A 6-digit invite code (100000–999999). Generated on the parent
   /// phone when a circle is created; the child types it to join.
