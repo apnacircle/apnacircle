@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'core/app_colors.dart';
 import 'core/language_service.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_map_screen.dart';
@@ -79,7 +80,16 @@ class AppRoot extends StatelessWidget {
 class ApnaCircleTheme {
   static ThemeData get light => ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B7A45)),
+        // v0.6.40 Bold Sunset: the old single green seed
+        // (0xFF0B7A45) made every screen look the same. Deep
+        // purple seed + pink secondary + orange tertiary, so the
+        // whole Material scheme (buttons, chips, switches, tabs)
+        // is sunset, not green. Green now means ONLY online/safe.
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: AppColors.purple,
+          secondary: AppColors.pink,
+          tertiary: AppColors.orange,
+        ),
         // Big, readable text: many users are parents / elderly.
         textTheme: const TextTheme(
           bodyLarge: TextStyle(fontSize: 17),
