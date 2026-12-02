@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/activation_code.dart';
+import '../core/app_colors.dart';
 import '../core/join_request.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
@@ -452,11 +453,8 @@ class _JoinRequestCardState extends State<_JoinRequestCard> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  FilledButton(
+                  SunsetButton(
                     onPressed: busy ? null : () => widget.onAllow(_role),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.green,
-                    ),
                     child: Text(t('scr_homeAllowAnyway')),
                   ),
                   const SizedBox(width: 8),
@@ -470,11 +468,8 @@ class _JoinRequestCardState extends State<_JoinRequestCard> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  FilledButton(
+                  SunsetButton(
                     onPressed: busy ? null : () => widget.onAllow(_role),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.green,
-                    ),
                     child: Text(t('allowPermissions')),
                   ),
                   const SizedBox(width: 8),
