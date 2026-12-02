@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/app_colors.dart';
 import '../core/circle_role.dart';
 import '../core/escape_gate.dart';
 import '../core/language_service.dart';
@@ -571,7 +572,16 @@ class _CircleScreenState extends State<CircleScreen> {
 
     if (!live) {
       return Scaffold(
-        appBar: AppBar(title: Text(t('onb_circleTitle'))),
+        appBar: AppBar(
+          // v0.6.40 Bold Sunset: gradient header, white title.
+          flexibleSpace: Container(
+            decoration:
+                const BoxDecoration(gradient: AppColors.sunsetGradient),
+          ),
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          title: Text(t('onb_circleTitle')),
+        ),
         body: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -582,7 +592,7 @@ class _CircleScreenState extends State<CircleScreen> {
                 style: const TextStyle(fontSize: 16),
               ),
               const SizedBox(height: 16),
-              FilledButton(
+              SunsetButton(
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const AuthScreen()),
@@ -602,7 +612,16 @@ class _CircleScreenState extends State<CircleScreen> {
     final family = context.watch<FamilyService>();
     final removedNotice = family.removedNotice;
     return Scaffold(
-      appBar: AppBar(title: Text(t('onb_circleTitle'))),
+      appBar: AppBar(
+        // v0.6.40 Bold Sunset: gradient header, white title/icons.
+        flexibleSpace: Container(
+          decoration:
+              const BoxDecoration(gradient: AppColors.sunsetGradient),
+        ),
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        title: Text(t('onb_circleTitle')),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
