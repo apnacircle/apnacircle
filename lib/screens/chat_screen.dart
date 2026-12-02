@@ -5,6 +5,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/app_colors.dart';
 import '../core/avatar_letter.dart';
 import '../core/chat_delete.dart';
 import '../core/language_service.dart';
@@ -191,6 +192,8 @@ class _ChatScreenState extends State<ChatScreen> {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   leading: CircleAvatar(
+                    // v0.6.40: sunset colour, stable per member id.
+                    backgroundColor: avatarColorFor(row.member.id),
                     child: Text(avatarLetter(row.member.name)),
                   ),
                   title: Text(row.member.name),
@@ -1190,11 +1193,19 @@ class _ChatScreenState extends State<ChatScreen> {
                 valueListenable: _ctrl,
                 builder: (context, value, _) {
                   if (value.text.trim().isNotEmpty) {
-                    return CircleAvatar(
-                      child: IconButton(
-                        icon: const Icon(Icons.send),
-                        tooltip: t('scr_chatSend'),
-                        onPressed: _send,
+                    // v0.6.40: sunset gradient send button.
+                    return Container(
+                      decoration: const BoxDecoration(
+                        gradient: AppColors.sunsetGradient,
+                        shape: BoxShape.circle,
+                      ),
+                      child: CircleAvatar(
+                        backgroundColor: Colors.transparent,
+                        child: IconButton(
+                          icon: const Icon(Icons.send, color: Colors.white),
+                          tooltip: t('scr_chatSend'),
+                          onPressed: _send,
+                        ),
                       ),
                     );
                   }
