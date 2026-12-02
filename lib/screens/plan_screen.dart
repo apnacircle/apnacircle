@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../core/activation_code.dart';
+import '../core/app_colors.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
 import '../models/trial.dart';
@@ -126,7 +127,13 @@ class _PlanScreenState extends State<PlanScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-        Card(
+        // v0.6.40 Bold Sunset: the plan hero is a gradient card
+        // (white text on purple -> pink -> orange).
+        Container(
+          decoration: const BoxDecoration(
+            gradient: AppColors.sunsetDiagonalGradient,
+            borderRadius: BorderRadius.all(Radius.circular(16)),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -134,21 +141,27 @@ class _PlanScreenState extends State<PlanScreen> {
               children: [
                 Text(t('plan'),
                     style: const TextStyle(
-                        fontSize: 20, fontWeight: FontWeight.bold)),
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white)),
                 const SizedBox(height: 8),
                 Text(t('planPrice'),
                     style: const TextStyle(
-                        fontSize: 32, fontWeight: FontWeight.bold)),
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white)),
                 const SizedBox(height: 8),
-                Text(t('planPaidByParent')),
-                Text(t('maxMembers')),
+                Text(t('planPaidByParent'),
+                    style: const TextStyle(color: Colors.white)),
+                Text(t('maxMembers'),
+                    style: const TextStyle(color: Colors.white)),
                 if (billing.isSubscribed) ...[
                   const SizedBox(height: 8),
                   Text(
                     t('subscribed'),
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: Colors.green,
+                      color: Colors.white,
                     ),
                   ),
                 ],
@@ -266,9 +279,22 @@ class _PlanScreenState extends State<PlanScreen> {
                 style: const TextStyle(
                     fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            Text(t('planTierSilver')),
-            Text(t('planTierGold')),
-            Text(t('planTierPlatinum')),
+            // v0.6.40: each tier gets its own sunset colour.
+            Row(children: [
+              Icon(Icons.star, color: AppColors.tierColor(tierSilver)),
+              const SizedBox(width: 8),
+              Text(t('planTierSilver')),
+            ]),
+            Row(children: [
+              Icon(Icons.star, color: AppColors.tierColor(tierGold)),
+              const SizedBox(width: 8),
+              Text(t('planTierGold')),
+            ]),
+            Row(children: [
+              Icon(Icons.star, color: AppColors.tierColor(tierPlatinum)),
+              const SizedBox(width: 8),
+              Text(t('planTierPlatinum')),
+            ]),
           ],
         ),
       ),
@@ -303,7 +329,7 @@ class _PlanScreenState extends State<PlanScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            FilledButton(
+            SunsetButton(
               onPressed: _redeeming ? null : () => _redeem(context, sync, t),
               child: Text(t('code_redeem')),
             ),
@@ -358,7 +384,7 @@ class _PlanScreenState extends State<PlanScreen> {
             Text(t('code_generateNote')),
             const SizedBox(height: 12),
             if (!_codesOpen)
-              FilledButton(
+              SunsetButton(
                 onPressed:
                     _codesBusy ? null : () => _openCodes(context, sync, t),
                 child: Text(t('code_generateTitle')),
@@ -376,7 +402,7 @@ class _PlanScreenState extends State<PlanScreen> {
                 onChanged: (v) => setState(() => _selectedTier = v),
               ),
               const SizedBox(height: 8),
-              FilledButton(
+              SunsetButton(
                 onPressed:
                     _codesBusy ? null : () => _generate(context, sync, t),
                 child: Text(t('code_generate')),
@@ -538,7 +564,7 @@ class _PlanScreenState extends State<PlanScreen> {
             if (status == TrialStatus.notStarted) ...[
               Text(t('trialNotStarted')),
               const SizedBox(height: 12),
-              FilledButton(
+              SunsetButton(
                 onPressed: () => _startTrial(context, trial, t),
                 child: Text(t('startTrial')),
               ),
@@ -593,7 +619,7 @@ class _PlanScreenState extends State<PlanScreen> {
         ? null
         : () => _onSubscribe(context, billing, t);
     final button = filled
-        ? FilledButton(onPressed: onPressed, child: Text(label))
+        ? SunsetButton(onPressed: onPressed, child: Text(label))
         : OutlinedButton(onPressed: onPressed, child: Text(label));
     return button;
   }
