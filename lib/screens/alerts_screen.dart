@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/alerts.dart';
+import '../core/app_colors.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
 import '../services/family_service.dart';
@@ -42,12 +43,22 @@ class AlertsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          tf('scr_alertsFor', {
-            'name': member.name,
-            'count': AlertType.values.length,
-          }),
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        // v0.6.40: section accent — orange bell + title.
+        Row(
+          children: [
+            const Icon(Icons.notifications, color: AppColors.orange),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                tf('scr_alertsFor', {
+                  'name': member.name,
+                  'count': AlertType.values.length,
+                }),
+                style: const TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         // v0.6.35: a member sees their own intro — no PIN needed
