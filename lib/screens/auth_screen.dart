@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/app_colors.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
 import '../services/auth_service.dart';
@@ -200,6 +201,13 @@ class _AuthScreenState extends State<AuthScreen> {
     String t(String key) => tr(lang.isUrdu, key);
     return Scaffold(
       appBar: AppBar(
+        // v0.6.40 Bold Sunset: gradient header, white title/icons.
+        flexibleSpace: Container(
+          decoration:
+              const BoxDecoration(gradient: AppColors.sunsetGradient),
+        ),
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
         title: Text(t('onb_authTitle')),
         leading: widget.showRoleBack
             ? IconButton(
@@ -240,7 +248,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            FilledButton(
+            SunsetButton(
               onPressed: _busy ? null : _sendOtp,
               child: Text(t('onb_authSendOtp')),
             ),
@@ -256,7 +264,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              FilledButton(
+              SunsetButton(
                 onPressed: _busy ? null : _verifyOtp,
                 child: Text(t('onb_authVerifyOtp')),
               ),
@@ -295,7 +303,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            FilledButton(
+            SunsetButton(
               onPressed: _busy ? null : _emailGo,
               child: Text(_isSignUp ? t('onb_authCreateAccount') : t('onb_authSignIn')),
             ),
@@ -326,7 +334,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            FilledButton(
+            SunsetButton(
               onPressed: _busy ? null : _sendEmailCode,
               child: Text(t('emailCodeSend')),
             ),
@@ -342,7 +350,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              FilledButton(
+              SunsetButton(
                 onPressed: _busy ? null : _verifyEmailCode,
                 child: Text(t('emailCodeVerify')),
               ),
