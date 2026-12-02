@@ -125,7 +125,11 @@ class AlertsCenterSheet extends StatelessWidget {
     final unread = history.unreadByMember[m.id] ?? 0;
     if (mine.isEmpty) {
       return ListTile(
-        leading: CircleAvatar(child: Text(avatarLetter(m.name))),
+        leading: CircleAvatar(
+          // v0.6.40: sunset colour, stable per member id.
+          backgroundColor: avatarColorFor(m.id),
+          child: Text(avatarLetter(m.name)),
+        ),
         title: Text(m.name),
         subtitle: Text(t('scr_alertsNoneYet')),
         trailing: _countBadge(0, unread: 0),
@@ -133,7 +137,11 @@ class AlertsCenterSheet extends StatelessWidget {
     }
     final latest = mine.first;
     return ExpansionTile(
-      leading: CircleAvatar(child: Text(avatarLetter(m.name))),
+      leading: CircleAvatar(
+        // v0.6.40: sunset colour, stable per member id.
+        backgroundColor: avatarColorFor(m.id),
+        child: Text(avatarLetter(m.name)),
+      ),
       title: Text(m.name),
       subtitle: Text(
         tf('scr_alertsLatest', {
