@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/app_colors.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
 import '../services/setup_service.dart';
@@ -95,7 +96,16 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
         trf(isUrdu, key, args);
     final doneCount = _done.values.where((done) => done == true).length;
     return Scaffold(
-      appBar: AppBar(title: Text(t('scr_setupTitle'))),
+      appBar: AppBar(
+        // v0.6.40 Bold Sunset: gradient header, white title/icons.
+        flexibleSpace: Container(
+          decoration:
+              const BoxDecoration(gradient: AppColors.sunsetGradient),
+        ),
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        title: Text(t('scr_setupTitle')),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -117,7 +127,7 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
           const SizedBox(height: 12),
           for (final step in SetupStep.values) _stepCard(step),
           const SizedBox(height: 16),
-          FilledButton(
+          SunsetButton(
             onPressed: _finish,
             child: Text(t('scr_setupDone')),
           ),
