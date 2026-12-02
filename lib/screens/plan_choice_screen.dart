@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/app_colors.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
 import '../services/billing_service.dart';
@@ -55,6 +56,13 @@ class PlanChoiceScreen extends StatelessWidget {
       // the wrong role (or a child who meant to be a parent)
       // can undo it here instead of being stuck.
       appBar: AppBar(
+        // v0.6.40 Bold Sunset: gradient header, white back icon.
+        flexibleSpace: Container(
+          decoration:
+              const BoxDecoration(gradient: AppColors.sunsetGradient),
+        ),
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: t('onb_backChangeRole'),
@@ -81,7 +89,7 @@ class PlanChoiceScreen extends StatelessWidget {
                 style: const TextStyle(fontSize: 16),
               ),
               const SizedBox(height: 32),
-              FilledButton(
+              SunsetButton(
                 onPressed: canTrial ? () => _startTrial(context) : null,
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -138,7 +146,16 @@ class _PlanSubscribePage extends StatelessWidget {
     final lang = context.watch<LanguageService>();
     String t(String key) => tr(lang.isUrdu, key);
     return Scaffold(
-      appBar: AppBar(title: Text(t('onb_subscribeFamilyPlan'))),
+      appBar: AppBar(
+        // v0.6.40 Bold Sunset: gradient header, white title/icons.
+        flexibleSpace: Container(
+          decoration:
+              const BoxDecoration(gradient: AppColors.sunsetGradient),
+        ),
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        title: Text(t('onb_subscribeFamilyPlan')),
+      ),
       body: Column(
         children: [
           const Expanded(child: PlanScreen()),
@@ -146,7 +163,7 @@ class _PlanSubscribePage extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: SunsetButton(
                 onPressed: () async {
                   await context
                       .read<OnboardingService>()
