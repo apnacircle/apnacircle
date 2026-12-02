@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/app_colors.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
 
@@ -21,7 +22,11 @@ class LanguageSelectScreen extends StatelessWidget {
               const Text(
                 'ApnaCircle',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold),
+                // v0.6.40: sunset purple wordmark.
+                style: TextStyle(
+                    fontSize: 36,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.purple),
               ),
               const SizedBox(height: 8),
               // Pre-locale picker: show the prompt in both languages,
@@ -37,7 +42,7 @@ class LanguageSelectScreen extends StatelessWidget {
                 style: const TextStyle(fontSize: 17),
               ),
               const SizedBox(height: 32),
-              FilledButton(
+              SunsetButton(
                 onPressed: () => context
                     .read<LanguageService>()
                     .choose(const Locale('en')),
