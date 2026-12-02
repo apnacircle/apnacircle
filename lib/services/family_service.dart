@@ -164,8 +164,10 @@ class FamilyService extends ChangeNotifier {
 
   /// Add a member. Returns false (and adds nobody) when the circle
   /// is already full for its plan (free 10, silver 10, gold 20,
-  /// platinum 40 — see [memberCap]) — enforced here AND on the
-  /// server. In synced mode the member node is also written to RTDB.
+  /// platinum 40 — see [memberCap]) — enforced here IN THE APP
+  /// ONLY: RTDB rules have no numChildren method, so no rule can
+  /// count members (see database.rules.json). In synced mode the
+  /// member node is also written to RTDB.
   bool addMember(Member member) {
     if (isFull) return false;
     if (_members.any((m) => m.phone == member.phone)) return false;
