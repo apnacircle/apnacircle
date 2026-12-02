@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/app_colors.dart';
 import '../core/join_request.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
@@ -195,6 +196,13 @@ class _JoinRequestScreenState extends State<JoinRequestScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        // v0.6.40 Bold Sunset: gradient header, white title/icons.
+        flexibleSpace: Container(
+          decoration:
+              const BoxDecoration(gradient: AppColors.sunsetGradient),
+        ),
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
         title: Text(t('onb_joinTitle')),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
@@ -221,7 +229,7 @@ class _JoinRequestScreenState extends State<JoinRequestScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            FilledButton(
+            SunsetButton(
               onPressed: _skipForNow,
               child: Text(t('onb_joinDemoContinue')),
             ),
@@ -274,7 +282,7 @@ class _JoinRequestScreenState extends State<JoinRequestScreen> {
               style: const TextStyle(fontSize: 16),
             ),
             const SizedBox(height: 24),
-            FilledButton(
+            SunsetButton(
               onPressed: _retry,
               child: Text(t('onb_tryAgain')),
             ),
@@ -347,7 +355,7 @@ class _JoinRequestScreenState extends State<JoinRequestScreen> {
                 ),
               ),
             const SizedBox(height: 16),
-            FilledButton(
+            SunsetButton(
               onPressed: (!sync.isAvailable || _busy) ? null : _submit,
               child: _busy
                   ? const SizedBox(
