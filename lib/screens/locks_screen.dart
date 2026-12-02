@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/app_colors.dart';
 import '../core/app_lock_service.dart';
 import '../core/language_service.dart';
 import '../core/member_phone.dart';
@@ -751,6 +752,19 @@ class _LocksScreenState extends State<LocksScreen>
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // v0.6.40: section accent — violet lock + title.
+        Row(
+          children: [
+            const Icon(Icons.lock, color: AppColors.violet),
+            const SizedBox(width: 8),
+            Text(
+              t('locks'),
+              style: const TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
         _serviceStatusCard(),
         const SizedBox(height: 8),
         if (sync.isAvailable && amAdmin && targets.isNotEmpty) ...[
