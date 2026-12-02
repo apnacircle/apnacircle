@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/app_colors.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
 import '../services/pin_service.dart';
@@ -59,7 +60,16 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
     final lang = context.watch<LanguageService>();
     String t(String key) => tr(lang.isUrdu, key);
     return Scaffold(
-      appBar: AppBar(title: Text(t('setParentPin'))),
+      appBar: AppBar(
+        // v0.6.40 Bold Sunset: gradient header, white title/icons.
+        flexibleSpace: Container(
+          decoration:
+              const BoxDecoration(gradient: AppColors.sunsetGradient),
+        ),
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        title: Text(t('setParentPin')),
+      ),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -96,7 +106,7 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
                 child: Text(_error!, style: const TextStyle(color: Colors.red)),
               ),
             const SizedBox(height: 16),
-            FilledButton(onPressed: _save, child: Text(t('scr_pinSetupSave'))),
+            SunsetButton(onPressed: _save, child: Text(t('scr_pinSetupSave'))),
           ],
         ),
       ),
