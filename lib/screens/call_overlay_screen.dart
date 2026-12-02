@@ -53,6 +53,8 @@ class CallOverlayScreen extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 40,
+              // v0.6.40: sunset colour, stable per member id.
+              backgroundColor: avatarColorFor(caller.id),
               child: Text(avatarLetter(caller.name), style: const TextStyle(fontSize: 32)),
             ),
             const SizedBox(height: 16),
