@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/alert_notification.dart';
 import '../core/alerts.dart';
+import '../core/app_colors.dart';
 import '../core/app_lock_service.dart';
 import '../core/avatar_letter.dart';
 import '../core/call_notification.dart';
@@ -942,6 +943,13 @@ class _HomeMapScreenState extends State<HomeMapScreen>
     final smsSosOn = family.myMember?.alerts[AlertType.sosSms] ?? false;
     return Scaffold(
       appBar: AppBar(
+        // v0.6.40 Bold Sunset: gradient header, white title/icons.
+        flexibleSpace: Container(
+          decoration:
+              const BoxDecoration(gradient: AppColors.sunsetGradient),
+        ),
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
         title: activeRoleText == null
             ? const Text('ApnaCircle')
             : Column(
@@ -1024,23 +1032,47 @@ class _HomeMapScreenState extends State<HomeMapScreen>
           : BottomNavigationBar(
               currentIndex: _tab,
               type: BottomNavigationBarType.fixed,
+              // v0.6.40 Bold Sunset: each tab's selected icon gets
+              // its own section colour (Chat pink, Map purple,
+              // Alerts orange, Locks violet, Plan amber, Settings
+              // plum). The label follows the global selected colour
+              // (purple) — BottomNavigationBar has no per-item
+              // label colour.
+              selectedItemColor: AppColors.purple,
+              unselectedItemColor: Colors.grey,
               onTap: (i) => setState(() => _tab = i),
               items: [
                 // v0.6.24 order: Chat first, then Map, then the
                 // rest as before.
                 BottomNavigationBarItem(
-                    icon: const Icon(Icons.chat), label: t('chat')),
+                    icon: const Icon(Icons.chat),
+                    activeIcon:
+                        const Icon(Icons.chat, color: AppColors.pink),
+                    label: t('chat')),
                 BottomNavigationBarItem(
-                    icon: const Icon(Icons.map), label: t('map')),
+                    icon: const Icon(Icons.map),
+                    activeIcon:
+                        const Icon(Icons.map, color: AppColors.purple),
+                    label: t('map')),
                 BottomNavigationBarItem(
                     icon: const Icon(Icons.notifications),
+                    activeIcon: const Icon(Icons.notifications,
+                        color: AppColors.orange),
                     label: t('alerts')),
                 BottomNavigationBarItem(
-                    icon: const Icon(Icons.lock), label: t('locks')),
+                    icon: const Icon(Icons.lock),
+                    activeIcon:
+                        const Icon(Icons.lock, color: AppColors.violet),
+                    label: t('locks')),
                 BottomNavigationBarItem(
-                    icon: const Icon(Icons.star), label: t('scr_navPlan')),
+                    icon: const Icon(Icons.star),
+                    activeIcon:
+                        const Icon(Icons.star, color: AppColors.amber),
+                    label: t('scr_navPlan')),
                 BottomNavigationBarItem(
                     icon: const Icon(Icons.settings),
+                    activeIcon: const Icon(Icons.settings,
+                        color: AppColors.plum),
                     label: t('settings')),
               ],
             ),
@@ -1582,7 +1614,11 @@ class _HomeMapScreenState extends State<HomeMapScreen>
       // Never on my own row: I cannot call myself.
       leading: GestureDetector(
         onTap: m.id == family.myId ? null : () => _showCallMenu(m),
-        child: CircleAvatar(child: Text(avatarLetter(m.name))),
+        child: CircleAvatar(
+          // v0.6.40: sunset colour, stable per member id.
+          backgroundColor: avatarColorFor(m.id),
+          child: Text(avatarLetter(m.name)),
+        ),
       ),
       title: Text(m.name),
       subtitle: showMissing
@@ -1723,6 +1759,8 @@ class _HomeMapScreenState extends State<HomeMapScreen>
             for (final m in others)
               ListTile(
                 leading: CircleAvatar(
+                  // v0.6.40: sunset colour, stable per member id.
+                  backgroundColor: avatarColorFor(m.id),
                   child: Text(avatarLetter(m.name)),
                 ),
                 title: Text(m.name),
