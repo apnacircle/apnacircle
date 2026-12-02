@@ -151,6 +151,8 @@ class _CallScreenState extends State<CallScreen> {
           children: [
             CircleAvatar(
               radius: 48,
+              // v0.6.40: sunset colour, stable per caller id.
+              backgroundColor: avatarColorFor(call.from),
               child: Text(
                 call.fromName.isEmpty ? '?' : call.fromName[0],
                 style: const TextStyle(fontSize: 40),
@@ -369,6 +371,8 @@ class _CallScreenState extends State<CallScreen> {
         for (final uid in allUids)
           ListTile(
             leading: CircleAvatar(
+              // v0.6.40: sunset colour, stable per member id.
+              backgroundColor: avatarColorFor(uid),
               child: Text(avatarLetter(calls.nameFor(uid))),
             ),
             title: Text(
@@ -495,6 +499,9 @@ class OutgoingCallView extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 48,
+                // v0.6.40: sunset colour for the group (stable per
+                // names string, so the same group keeps its colour).
+                backgroundColor: avatarColorFor(names),
                 child: Text(
                   names.isEmpty ? '?' : names[0],
                   style: const TextStyle(fontSize: 40),
