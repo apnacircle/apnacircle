@@ -1726,7 +1726,13 @@ class SyncService extends ChangeNotifier {
       final raw = event.snapshot.value;
       if (raw == null) return;
       try {
-        onEvent(CircleEvent.fromJson(asMap(raw)));
+        onEvent(CircleEvent.fromJson(
+          asMap(raw),
+          // v0.6.41: pass the RTDB push key as the event id, so
+          // the receiver can dedupe replays (onChildAdded replays
+          // every stored event on every reconnect).
+          id: event.snapshot.key ?? '',
+        ));
       } catch (err) {
         debugPrint('ApnaCircle: bad circle event ($err)');
       }
