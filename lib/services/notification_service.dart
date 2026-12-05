@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:ui';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -296,7 +297,13 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 /// Disturb — Android lets them, no app can prevent it.
 class NotificationService extends ChangeNotifier {
   NotificationService(this._sync, {AlertSoundPlayer? alertSound})
-      : _alertSound = alertSound ?? AlertSoundPlayer();
+      : _alertSound = alertSound ?? AlertSoundPlayer() {
+    // v0.6.41: the bell tells us the moment it starts or stops,
+    // so the stop button appears while it rings and hides the
+    // moment it stops — no polling. Set here (not in the
+    // constructor call) so it also applies to an injected player.
+    _alertSound.onRingingChanged = () => notifyListeners();
+  }
 
   final SyncService _sync;
 
@@ -308,6 +315,20 @@ class NotificationService extends ChangeNotifier {
 
   /// Visible for tests: true while the alert bell is ringing.
   bool get isAlertBellRinging => _alertSound.isRinging;
+
+  /// Silence the alert bell immediately (v0.6.41 — the user asked
+  /// for a stop button: once you have heard the SOS, one tap
+  /// stops the bell instead of waiting out the 4 seconds; it is
+  /// also the safety net if the bell ever misbehaves again).
+  /// No-op — never throws — when the bell is not ringing. The
+  /// bell's own [AlertSoundPlayer.onRingingChanged] callback
+  /// notifies listeners when ringing stops, so any stop button
+  /// hides itself.
+  Future<void> stopAlertBell() async {
+    if (!_alertSound.isRinging) return;
+    await _alertSound.stop();
+    notifyListeners();
+  }
 
   final _messagesController = StreamController<RemoteMessage>.broadcast();
 
@@ -334,6 +355,17 @@ class NotificationService extends ChangeNotifier {
       local.FlutterLocalNotificationsPlugin();
   final AlertDedupe _dedupe = AlertDedupe();
   final AlertDedupe _chatDedupe = AlertDedupe();
+
+  /// v0.6.41: RTDB event ids already shown (bounded, 500 — oldest
+  /// evicted first). The `onChildAdded` listener replays EVERY
+  /// stored event on every (re)subscribe/reconnect, and events are
+  /// never deleted from RTDB, so the same SOS would ring again on
+  /// every reconnect. The 60-second minute dedupe in [showAlert]
+  /// cannot catch that: a replay in a new minute bucket gets a new
+  /// key. The push key is the only stable identity of an event.
+  static const int _maxSeenEventIds = 500;
+  final LinkedHashSet<String> _seenEventIds = LinkedHashSet<String>();
+
   bool _localReady = false;
 
   /// The circle whose chat screen the user is looking at right
@@ -430,7 +462,31 @@ class NotificationService extends ChangeNotifier {
   /// Called by Home on top of the red SnackBar — the user must
   /// hear it without staring at the screen. Deduped against the
   /// FCM path so the same alert rings once.
+  ///
+  /// v0.6.41 (user-reported 5 Dec 2026 — the bell NEVER stopped):
+  /// two guards run BEFORE the existing minute dedupe, because
+  /// replays defeat it. (1) STALE: an event older than 10 minutes
+  /// is a replay, never a live SOS — dropped without ringing (10
+  /// min tolerates phone-clock skew). (2) SEEN ID: an event id
+  /// already shown is a reconnect replay — dropped without
+  /// ringing. Distinct fresh events still ring (the seen set only
+  /// ever blocks the SAME id). The FCM path ([showAlertFromMessage])
+  /// is untouched — it has no event id, so it keeps the minute
+  /// dedupe.
   Future<bool> showAlertFromEvent(CircleEvent event) async {
+    // (1) Stale replay: a live SOS is always fresh.
+    if (DateTime.now().difference(event.at) >
+        const Duration(minutes: 10)) {
+      return false;
+    }
+    // (2) Reconnect replay of an event already shown.
+    if (event.id.isNotEmpty) {
+      if (_seenEventIds.contains(event.id)) return false;
+      _seenEventIds.add(event.id);
+      while (_seenEventIds.length > _maxSeenEventIds) {
+        _seenEventIds.remove(_seenEventIds.first);
+      }
+    }
     final alert = AlertNotifications.fromEvent(
       type: event.type,
       fromUid: event.fromUid,
@@ -566,6 +622,12 @@ class NotificationService extends ChangeNotifier {
 
   @override
   void dispose() {
+    // v0.6.41: detach the ringing callback FIRST — the player's
+    // dispose stops a ringing bell, which would otherwise fire
+    // the callback into this already-disposed notifier (its
+    // stop awaits the player, so the callback lands after
+    // super.dispose() below).
+    _alertSound.onRingingChanged = null;
     unawaited(_alertSound.dispose());
     _messagesController.close();
     _tapController.close();
