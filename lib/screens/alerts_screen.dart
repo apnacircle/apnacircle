@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +8,7 @@ import '../core/app_colors.dart';
 import '../core/language_service.dart';
 import '../l10n/strings.dart';
 import '../services/family_service.dart';
+import '../services/notification_service.dart';
 import 'pin_gate_dialog.dart';
 
 /// All 15 alerts, each with its OWN on/off switch.
@@ -30,6 +33,10 @@ class AlertsScreen extends StatelessWidget {
     String tf(String key, [Map<String, Object> args = const {}]) =>
         trf(isUrdu, key, args);
     final family = context.watch<FamilyService>();
+    // v0.6.41: watch the bell state — while it rings, the stop
+    // banner below shows; it hides the moment the bell stops
+    // (NotificationService notifies on the ringing change).
+    final notifications = context.watch<NotificationService>();
     // v0.6.34 QA: this used to read `family.me` — the FIRST
     // member in list order — which in synced mode is whoever's
     // uid sorts first, NOT me. The screen then showed (and the
@@ -43,6 +50,34 @@ class AlertsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // v0.6.41: while the alert bell is ringing, a stop banner
+        // — one tap silences it (same action as the SOS SnackBar
+        // on Home). Hidden the moment the bell stops.
+        if (notifications.isAlertBellRinging) ...[
+          Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.red.shade50,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.red.shade200),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.notifications_active, color: Colors.red),
+                const SizedBox(width: 8),
+                Expanded(child: Text(t('scr_alertsBellRinging'))),
+                TextButton(
+                  onPressed: () {
+                    unawaited(notifications.stopAlertBell());
+                  },
+                  child: Text(t('scr_homeStopBell')),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         // v0.6.40: section accent — orange bell + title.
         Row(
           children: [
