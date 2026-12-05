@@ -1,3 +1,4 @@
+import 'package:apnacircle/core/alerts.dart';
 import 'package:apnacircle/core/language_service.dart';
 import 'office_hours_test_helper.dart';
 import 'package:apnacircle/screens/home_map_screen.dart';
@@ -9,6 +10,7 @@ import 'package:apnacircle/services/call_service.dart';
 import 'package:apnacircle/services/alert_history_service.dart';
 import 'package:apnacircle/services/notification_service.dart';
 import 'package:apnacircle/services/sms_location_service.dart';
+import 'package:apnacircle/services/sos_sms_service.dart';
 import 'package:apnacircle/services/media_service.dart';
 import 'package:apnacircle/services/sync_service.dart';
 import 'package:apnacircle/services/pin_service.dart';
@@ -21,17 +23,38 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// v0.6.1 regression test for the SOS button layout bug reported from
-/// the user's phone (23 Nov 2026 ~09:24 PKT): on the Map screen the
-/// red floating SOS button covered the last member row (Ammi), and
-/// its label read "SOS SOS" (the Icons.sos glyph IS the letters SOS,
-/// next to a Text('SOS') label).
+/// v0.6.42 — the SOS buttons moved from the Map tab to the Alerts
+/// tab (user: "jab wo Alert ka button hai to Alert mein jana
+/// chahiye, Map wale mein nahi hona chahiye").
 ///
-/// The fix: a non-text siren icon (Icons.emergency) + 88 px bottom
-/// padding on the members list, so the last row scrolls fully clear
-/// of the button on any screen height.
+/// History: v0.6.1 regression test for the SOS button layout bug
+/// reported from the user's phone (23 Nov 2026 ~09:24 PKT): on
+/// the Map screen the red floating SOS button covered the last
+/// member row (Ammi), and its label read "SOS SOS" (the Icons.sos
+/// glyph IS the letters SOS, next to a Text('SOS') label). The
+/// fix then was a non-text siren icon (Icons.emergency) + 88 px
+/// bottom padding on the members list. v0.6.42 removes the
+/// floating buttons from the Map entirely — big red SOS +
+/// orange SMS SOS buttons at the top of the Alerts tab — so the
+/// cover-the-last-row problem cannot come back, and the label
+/// still reads "SOS" exactly once.
+///
+/// FINDER QUIRK: FilledButton.icon is a factory returning the
+/// private _FilledButtonWithIcon (a FilledButton subclass), so
+/// find.byType(FilledButton) and widgetWithText(FilledButton, …)
+/// never match it (byType is an exact-runtimeType match). Match
+/// by `is FilledButton` instead (see [_filledButtonWithLabel]).
+/// The Alerts tab ALSO has an "SOS" alert switch, so a bare
+/// find.text('SOS') finds two widgets — always scope to the
+/// button.
+Finder _filledButtonWithLabel(String label) => find.ancestor(
+      of: find.text(label),
+      matching: find.byWidgetPredicate((w) => w is FilledButton),
+    );
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  late FamilyService family;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -96,7 +119,8 @@ void main() {
   Future<void> pumpHome(WidgetTester tester) async {
     final auth = AuthService();
     final sync = SyncService(auth);
-    final family = FamilyService()..attachSync(sync);
+    family = FamilyService()..attachSync(sync);
+    final sms = SmsLocationService();
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -127,7 +151,10 @@ void main() {
             value: ChatDeleteService(family: family),
           ),
             Provider.value(value: MediaService(sync)),
-          Provider.value(value: SmsLocationService()),
+          Provider.value(value: sms),
+          // v0.6.42: the SOS buttons (now on the Alerts tab) read
+          // SosSmsService when pressed — provide it as the app does.
+          Provider.value(value: SosSmsService(sms)),
         ],
         child: const MaterialApp(home: HomeMapScreen()),
       ),
@@ -143,65 +170,77 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('SOS label appears exactly once, no SOS text icon',
-      (tester) async {
-    await pumpHome(tester);
+  Future<void> openAlertsTab(WidgetTester tester) async {
+    await tester.tap(find.text('Alerts'));
+    await tester.pump();
+    await tester.pump();
+  }
 
-    // One "SOS" text only — the old button showed "SOS SOS".
-    expect(find.text('SOS'), findsOneWidget);
+  testWidgets('SOS button lives on the Alerts tab: label once, '
+      'siren icon, big red button', (tester) async {
+    await pumpHome(tester);
+    await openAlertsTab(tester);
+
+    // One "SOS" text inside the button — the old button showed
+    // "SOS SOS". (The Alerts tab also has an "SOS" alert switch;
+    // scope the check to the button itself.)
+    final sosButton = _filledButtonWithLabel('SOS');
+    expect(sosButton, findsOneWidget);
+    expect(
+      find.descendant(of: sosButton, matching: find.text('SOS')),
+      findsOneWidget,
+    );
     // The icon must not be the letters-SOS glyph anymore.
     expect(find.byIcon(Icons.sos), findsNothing);
     expect(find.byIcon(Icons.emergency), findsOneWidget);
-    // Still a big red extended button. (v0.6.15: the map also has
-    // a small follow-me FAB, so the finder must name the SOS one —
-    // the follow-me button has no text.)
-    final fab = tester.widget<FloatingActionButton>(
-      find.widgetWithText(FloatingActionButton, 'SOS'),
+    // Still a big red button — now a FilledButton on the Alerts
+    // tab, not a floating button on the Map.
+    final button = tester.widget<FilledButton>(sosButton);
+    expect(
+      button.style?.backgroundColor?.resolve(<WidgetState>{}),
+      Colors.red,
     );
-    expect(fab.backgroundColor, Colors.red);
 
     // Dispose the screen so its 60 s location timer is cancelled.
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
   });
 
-  testWidgets('members list clears the SOS button — last row never covered',
+  testWidgets('Map tab shows NO SOS button anymore (moved to Alerts)',
       (tester) async {
     await pumpHome(tester);
 
-    // The demo family seeds 3 members; Ammi is the last row — the
-    // one the SOS button used to cover.
-    final listView = tester.widget<ListView>(
-      find.ancestor(
-        of: find.text('Ammi'),
-        matching: find.byType(ListView),
-      ),
-    );
-    final padding = listView.padding as EdgeInsets;
-    // FAB is 56 high + 16 bottom margin; 88 clears it with spare.
-    expect(padding.bottom, greaterThanOrEqualTo(88.0));
+    // Map tab is the default tab: no SOS button anywhere on it.
+    expect(find.text('SOS'), findsNothing);
+    expect(find.byIcon(Icons.emergency), findsNothing);
 
-    // Scroll the list to the very end, then the last row must not
-    // touch the SOS button at all.
-    final listFinder = find.ancestor(
-      of: find.text('Ammi'),
-      matching: find.byType(ListView),
-    );
-    await tester.drag(listFinder, const Offset(0, -1000));
+    // Switch to Alerts: the SOS button is there.
+    await openAlertsTab(tester);
+    expect(_filledButtonWithLabel('SOS'), findsOneWidget);
+
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+  });
+
+  testWidgets('SMS SOS appears on Alerts only when the SOS-by-SMS '
+      'alert is ON', (tester) async {
+    await pumpHome(tester);
+    await openAlertsTab(tester);
+
+    // Default OFF: no SMS SOS button.
+    expect(find.text('SMS SOS'), findsNothing);
+
+    // Turn the "SOS by SMS" alert ON (demo member is the parent,
+    // so no PIN is needed).
+    family.setAlert('me', AlertType.sosSms, true);
     await tester.pump();
-    // v0.6.15: the follow-me FAB is a second FloatingActionButton
-    // on the map — name the SOS one here, as above.
-    final fabRect =
-        tester.getRect(find.widgetWithText(FloatingActionButton, 'SOS'));
-    final ammiRect = tester.getRect(find.text('Ammi'));
-    expect(fabRect.overlaps(ammiRect), isFalse,
-        reason: 'SOS button must never cover the last member row');
 
-    // And the last row is fully on screen and tappable.
-    expect(ammiRect.top, greaterThanOrEqualTo(0));
+    expect(find.text('SMS SOS'), findsOneWidget);
+    // Orange button below the red SOS button.
+    final smsButton = tester.widget<FilledButton>(
+      _filledButtonWithLabel('SMS SOS'),
+    );
     expect(
-      ammiRect.bottom,
-      lessThanOrEqualTo(
-          tester.view.physicalSize.height / tester.view.devicePixelRatio),
+      smsButton.style?.backgroundColor?.resolve(<WidgetState>{}),
+      Colors.orange,
     );
 
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
