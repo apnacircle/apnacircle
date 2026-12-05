@@ -836,6 +836,17 @@ const Map<String, String> enStrings = {
   'planBankNote':
       'Pay by bank transfer, then send the payment proof on WhatsApp — the owner will generate your plan code.',
   'planCopied': 'Copied',
+  // v0.6.43: Play Billing route for the tiers (the sideload
+  // build keeps the WhatsApp + bank flow from v0.6.42).
+  'planSubscribePlay': 'Subscribe via Google Play',
+  'planPlayPaymentNote':
+      'Payment is handled securely by Google Play. Google charges your card, and you can cancel anytime in the Play Store.',
+  'planPlayProductMissing':
+      'This plan is not on Google Play yet — the owner needs to create it in Play Console first.',
+  'planPlayPending':
+      'Waiting for Google Play to confirm your subscription…',
+  'planPlayGranted':
+      'Google Play subscription active — {tier} plan on this circle for 1 year.',
   'planCurrent': 'This circle’s plan',
   'planNone': 'No paid plan — free, up to 10 members.',
   'planExpiresOn': 'Expires on',
