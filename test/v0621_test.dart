@@ -449,8 +449,7 @@ void main() {
     Future<void> pumpHome(WidgetTester tester) async {
       SharedPreferences.setMockInitialValues({});
       // Taller than the default 600 px viewport: the members header
-      // (with the group-call button) must clear the floating SOS
-      // buttons, or taps land on the FAB instead of the button.
+      // (with the group-call button) must fit above the bottom nav.
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -575,7 +574,7 @@ void main() {
       await pumpHome(tester);
       // Open the Chat tab (bottom nav).
       await tester.tap(find.text('Chat'));
-      // Let the SOS FAB finish its exit animation.
+      // Let the tab switch animation finish.
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump();
       expect(find.text("I've reached home."), findsOneWidget);
@@ -596,7 +595,7 @@ void main() {
     testWidgets('chat: clear-chat menu item exists', (tester) async {
       await pumpHome(tester);
       await tester.tap(find.text('Chat'));
-      // Let the SOS FAB finish its exit animation.
+      // Let the tab switch animation finish.
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump();
       await tester.tap(find.byTooltip('Chat options'));
@@ -608,8 +607,7 @@ void main() {
     testWidgets('chat: tap my message shows Message info', (tester) async {
       await pumpHome(tester);
       await tester.tap(find.text('Chat'));
-      // Let the SOS FAB finish its exit animation — while it is
-      // animating out it still covers the Send button.
+      // Let the tab switch animation finish.
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
       // Send a message in demo mode — it is mine (senderId 'me').
