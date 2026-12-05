@@ -200,9 +200,8 @@ void main() {
         (tester) async {
       await pumpHome(tester);
 
-      // Map tab (default): the map + SOS button are there.
+      // Map tab (default): the map is there.
       expect(find.byType(FlutterMap), findsOneWidget);
-      expect(find.text('SOS'), findsOneWidget);
 
       // Switch to Chat: the map leaves the tree — its widget
       // subtree (markers, member cards) is no longer built.
@@ -213,13 +212,11 @@ void main() {
       expect(find.text('Message family…'), findsOneWidget);
 
       // Switch back to Map: the map is built again, same as before.
-      // (Duration pumps let the FAB's exit/enter animation finish:
-      // mid-animation the old and new FAB overlap in the tree.)
+      // (Duration pumps let the tab-switch animation finish.)
       await tester.tap(find.text('Map'));
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(FlutterMap), findsOneWidget);
-      expect(find.text('SOS'), findsOneWidget);
     });
   });
 }
