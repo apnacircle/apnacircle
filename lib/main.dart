@@ -101,6 +101,10 @@ Future<void> main() async {
   final voiceMessages = VoiceMessageService();
   final trial = TrialService()..attachSync(sync);
   final billing = BillingService();
+  // v0.6.43: a tier bought through Google Play raises this
+  // phone's member cap (FamilyService takes the higher of the
+  // RTDB plan cap and the local Play grant).
+  family.attachBilling(billing);
   final simChange = SimChangeService();
   final deviceAdmin = DeviceAdminService();
   final emailOtp = EmailOtpService();
