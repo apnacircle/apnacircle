@@ -9,6 +9,7 @@ import '../core/language_service.dart';
 import '../l10n/strings.dart';
 import '../services/family_service.dart';
 import '../services/notification_service.dart';
+import '../widgets/sos_buttons.dart';
 import 'pin_gate_dialog.dart';
 
 /// All 15 alerts, each with its OWN on/off switch.
@@ -78,6 +79,14 @@ class AlertsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 8),
         ],
+        // v0.6.42: the SOS buttons moved here from the Map tab —
+        // the user said the SOS button belongs in Alerts, not on
+        // the Map. Big red SOS + orange SMS SOS below it (only
+        // when the SOS-by-SMS alert is ON). Below the stop-bell
+        // banner above, so a ringing bell's stop control is
+        // still seen first.
+        const SosButtons(),
+        const SizedBox(height: 16),
         // v0.6.40: section accent — orange bell + title.
         Row(
           children: [
