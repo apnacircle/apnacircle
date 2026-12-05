@@ -269,8 +269,7 @@ void main() {
 
     Future<void> openChat(WidgetTester tester) async {
       await tester.tap(find.text('Chat'));
-      // Let the SOS FAB finish its exit animation — while it is
-      // animating out it still covers the Chat tab's buttons.
+      // Let the tab switch animation finish.
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
     }
