@@ -17,6 +17,7 @@ import 'package:apnacircle/services/onboarding_service.dart';
 import 'package:apnacircle/services/join_request_service.dart';
 import 'package:apnacircle/services/trial_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -92,9 +93,9 @@ void main() {
 
   testWidgets('app still opens on the Map tab', (tester) async {
     await pumpHome(tester);
-    // The Map tab shows the SOS button; the Chat tab's header
+    // The Map tab shows the map; the Chat tab's header
     // ("Family chat") is not on screen.
-    expect(find.text('SOS'), findsOneWidget);
+    expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.text('Family chat'), findsNothing);
   });
 
@@ -102,16 +103,15 @@ void main() {
       (tester) async {
     await pumpHome(tester);
     await tester.tap(find.text('Chat'));
-    // Let the SOS FAB finish its exit animation — while it is
-    // animating out it still covers the Chat tab's buttons.
+    // Let the tab switch animation finish before asserting.
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Family chat'), findsOneWidget);
-    expect(find.text('SOS'), findsNothing);
+    expect(find.byType(FlutterMap), findsNothing);
     await tester.tap(find.text('Map'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
-    expect(find.text('SOS'), findsOneWidget);
+    expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.text('Family chat'), findsNothing);
   });
 }
