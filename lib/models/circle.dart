@@ -98,7 +98,18 @@ String? resolveActiveCircleId({
 /// listens to that node. FCM push for the same events needs a server
 /// / Cloud Function (see NotificationService) — RTDB events are the
 /// in-app delivery channel that works with no server at all.
+///
+/// v0.6.41: [id] is the RTDB push key of the stored event — it is
+/// NOT part of the stored value, so it is never in [toJson]; it is
+/// passed separately by the reader (SyncService.subscribeEvents)
+/// so the receiver can dedupe replays (the `onChildAdded`
+/// listener replays every stored event on every reconnect, and
+/// events are never deleted). An event built locally (SOS send,
+/// tests) has id '' until it is read back from RTDB.
 class CircleEvent {
+  /// RTDB push key of this event ('' when built locally, not read
+  /// from RTDB). Used only for dedupe — never written to RTDB.
+  final String id;
   final String type; // 'sos' | 'lowBattery' | 'phoneOff' | 'internetOff' | 'locationOff'
   final String fromUid;
   final String fromName;
@@ -107,6 +118,7 @@ class CircleEvent {
   final double? lon;
 
   const CircleEvent({
+    this.id = '',
     required this.type,
     required this.fromUid,
     required this.fromName,
@@ -124,7 +136,9 @@ class CircleEvent {
         'lon': lon,
       };
 
-  factory CircleEvent.fromJson(Map<String, dynamic> j) => CircleEvent(
+  factory CircleEvent.fromJson(Map<String, dynamic> j, {String id = ''}) =>
+      CircleEvent(
+        id: id,
         type: j['type'] as String,
         fromUid: j['fromUid'] as String? ?? '',
         fromName: j['fromName'] as String? ?? '',
