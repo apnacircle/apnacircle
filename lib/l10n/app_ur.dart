@@ -541,6 +541,8 @@ const Map<String, String> urStrings = {
   'scr_homeEventLowBattery': '{name} کے فون کی بیٹری کم ہے',
   'scr_homeEventPhoneOff': '{name} کا فون بند ہو گیا ہے',
   'scr_homeEventOther': '{name} کی طرف سے الرٹ: {type}',
+  'scr_homeStopBell': 'بیل بند کریں',
+  'scr_alertsBellRinging': 'الرٹ کی بیل بج رہی ہے',
   'scr_homeSmsLocation': '{name} کی طرف سے SMS سے لوکیشن — {time}',
   'scr_homeNoInternetSmsTitle': 'انٹرنیٹ نہیں — لوکیشن کے لیے SMS استعمال کریں؟',
   'scr_homeNoInternetSmsBody': 'آپ کے فون پر ابھی ڈیٹا نہیں ہے، اس لیے آپ کی لائیو لوکیشن فیملی تک نہیں پہنچ سکتی۔ اپنا سرکل اس کے بجائے آپ کی GPS لوکیشن والدین کے نمبر پر SMS سے بھیج سکتا ہے — زیادہ سے زیادہ ہر 15 منٹ میں ایک بار، صرف حرکت پر۔ SMS کو موبائل سگنل چاہیے اور SMS بیلنس استعمال ہوتا ہے۔ SMS والدین کے علاوہ کسی کو کبھی نہیں بھیجا جاتا۔',
