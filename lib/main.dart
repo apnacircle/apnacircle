@@ -97,7 +97,7 @@ Future<void> main() async {
   final chatDeletes = ChatDeleteService(family: family);
   // v0.6.23: media sharing — pick / compress / upload / download.
   final media = MediaService(sync);
-  // v0.6.29: voice-message recording (hold the mic, release to send).
+  // v0.6.42: voice-message recording (tap to record, tap Send to stop + send).
   final voiceMessages = VoiceMessageService();
   final trial = TrialService()..attachSync(sync);
   final billing = BillingService();
