@@ -31,6 +31,18 @@ class AppConstants {
   /// the Plan screen says so honestly, never faking a charge.
   static const String billingProductId = 'apnacircle_family_yearly';
 
+  /// Google Play Billing product ids for the tiered per-circle
+  /// plans (v0.6.43, user order 6 Dec 2026 — "dono tareeqe se
+  /// code mukammal karein"). These EXACT ids must be created in
+  /// Play Console as yearly subscriptions, each with a 7-day
+  /// free-trial offer, before a REAL tier purchase works. The
+  /// app only launches the store's purchase flow — the trial
+  /// itself is a Console-side offer, never invented in code.
+  static const String billingSilverProductId = 'apnacircle_silver_yearly';
+  static const String billingGoldProductId = 'apnacircle_gold_yearly';
+  static const String billingPlatinumProductId =
+      'apnacircle_platinum_yearly';
+
   /// Demo PIN for the web demo only. The real app forces the parent
   /// to set their own PIN on first run (PinService) — no default PIN.
   static const String demoPin = '1234';
