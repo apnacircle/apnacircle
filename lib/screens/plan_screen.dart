@@ -17,6 +17,17 @@ import '../services/sync_service.dart';
 import '../services/trial_service.dart';
 import 'pin_gate_dialog.dart';
 
+/// Play build flag (v0.6.43): `flutter build apk/appbundle
+/// --dart-define=PLAY_BUILD=true` sets this. The Play build
+/// sells tiers ONLY through Google Play Billing; the sideload
+/// build (default, flag off) keeps the v0.6.42 off-app route
+/// (WhatsApp + bank details + activation codes). Compile-time
+/// const, so the dead branch is tree-shaken out of each build.
+const bool kPlayBuild = bool.fromEnvironment(
+  'PLAY_BUILD',
+  defaultValue: false,
+);
+
 /// Family plan screen.
 ///
 /// \$5/year, paid ONLY by the parent, whole family covered, max 10
@@ -61,6 +72,26 @@ import 'pin_gate_dialog.dart';
 /// owner himself ordered his own number + bank details shown, so
 /// a buyer can pay him off-app and get a code.)
 ///
+/// v0.6.43 — BOTH payment routes complete (user order 6 Dec
+/// 2026 — "dono tareeqe se code mukammal karein"):
+/// * SIDELOAD build (default): everything from v0.6.42 — the
+///   tiers are tappable, "I want this plan" opens WhatsApp to
+///   the owner, the Contact & pay block shows his number + UBL
+///   bank details, and the buyer redeems the owner's code.
+/// * PLAY build (`--dart-define=PLAY_BUILD=true`): the tiers
+///   are sold ONLY through Google Play Billing — tapping a tier
+///   offers "Subscribe via Google Play" for that tier's product
+///   (`apnacircle_silver_yearly` / `apnacircle_gold_yearly` /
+///   `apnacircle_platinum_yearly`, each a yearly subscription
+///   with a 7-day free-trial offer in Play Console). The
+///   WhatsApp button, the Contact & pay block and the
+///   payment-methods list are HIDDEN in the Play build — they
+///   steer to a non-Play payment, which Play forbids. The
+///   neutral "Have a code?" redeem field stays visible in BOTH
+///   builds (a code is not a payment link), and the PIN-gated
+///   Generate section stays admin-only in both builds (the
+///   owner still sells codes off-app, outside this app).
+///
 /// PLAY POLICY BOUNDARY (hard): this screen NEVER steers to a
 /// non-Play payment — no button, link, webview or text pointing
 /// to website payment, JazzCash/Easypaisa wallet payment, or any
@@ -68,23 +99,36 @@ import 'pin_gate_dialog.dart';
 /// adding a JazzCash DEBIT CARD as a Google Play payment method
 /// (that payment still flows through Play Billing, so it is
 /// allowed). Wallet-payment instructions live OUTSIDE the app only.
+/// In the Play build the methods list is hidden entirely, so
+/// even that how-to cannot be read as steering.
 class PlanScreen extends StatefulWidget {
-  const PlanScreen({super.key, this.launchLink});
+  const PlanScreen({super.key, this.launchLink, this.playBuildOverride});
 
   /// Test hook / link opener: when null, url_launcher opens the
   /// link in the external app (WhatsApp). Tests pass a fake that
   /// records the URI instead of leaving the app.
   final Future<bool> Function(Uri uri)? launchLink;
 
+  /// Test hook for the Play build flag: when null the
+  /// compile-time [kPlayBuild] decides. Tests pass true/false
+  /// to pump the Play / sideload screen without rebuilding.
+  final bool? playBuildOverride;
+
   @override
   State<PlanScreen> createState() => _PlanScreenState();
 }
 
 class _PlanScreenState extends State<PlanScreen> {
+  /// Play build (v0.6.43): the compile-time flag, unless a test
+  /// overrode it through [PlanScreen.playBuildOverride].
+  bool get _isPlayBuild => widget.playBuildOverride ?? kPlayBuild;
+
   /// Pakistan methods that can pay THROUGH Google Play (v0.6.39):
   /// only debit/credit cards are Play payment methods in Pakistan.
   /// A JazzCash WALLET payment is never offered here — the wallet
   /// instructions live outside the app (see the class doc).
+  /// Shown ONLY in the sideload build (v0.6.43): the Play build
+  /// hides the whole methods list (it steers outside Play).
   static const _pakistanMethods = [
     'JazzCash debit card (Google Play)',
     'Bank transfer / debit card',
@@ -215,19 +259,24 @@ class _PlanScreenState extends State<PlanScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        _currentPlanCard(context, sync, lang.isUrdu),
+        _currentPlanCard(context, sync, billing, lang.isUrdu),
         const SizedBox(height: 16),
         _tiersCard(t),
         const SizedBox(height: 16),
         // v0.6.42: the price panel for the tapped tier (or a hint
-        // until a tier is tapped), then the Contact & pay block.
+        // until a tier is tapped), then the Contact & pay block
+        // (sideload build only — v0.6.43 hides it in the Play
+        // build: it steers to a non-Play payment).
         if (_viewTier == null)
           Text(t('planTapHint'), textAlign: TextAlign.center)
         else
-          _pricePanelCard(t, tf, isAdmin, sync?.activeCircle?.name),
+          _pricePanelCard(t, tf, isAdmin, sync?.activeCircle?.name,
+              billing, sync?.activeCircleId),
         const SizedBox(height: 16),
-        _contactPayCard(t, tf, sync?.activeCircle?.name),
-        const SizedBox(height: 16),
+        if (!_isPlayBuild) ...[
+          _contactPayCard(t, tf, sync?.activeCircle?.name),
+          const SizedBox(height: 16),
+        ],
         if (isAdmin && sync != null) ...[
           _redeemCard(context, sync, t),
           const SizedBox(height: 16),
@@ -236,17 +285,26 @@ class _PlanScreenState extends State<PlanScreen> {
         ],
         _trialCard(context, trial, billing, t),
         const SizedBox(height: 16),
-        Text(t('paymentMethods'),
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
-        Text(t('pakistan'), style: const TextStyle(fontWeight: FontWeight.bold)),
-        for (final m in _pakistanMethods) ListTile(title: Text(m)),
-        Text(t('planJazzcashCardHowto')),
-        Text(t('international'),
-            style: const TextStyle(fontWeight: FontWeight.bold)),
-        for (final m in _internationalMethods) ListTile(title: Text(m)),
-        const SizedBox(height: 8),
-        Text(t('noRealPayment')),
+        if (_isPlayBuild) ...[
+          // Play build (v0.6.43): no methods list at all — the
+          // whole block steers outside Play Billing. One line
+          // says the payment goes through Google Play.
+          Text(t('planPlayPaymentNote')),
+        ] else ...[
+          Text(t('paymentMethods'),
+              style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Text(t('pakistan'),
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+          for (final m in _pakistanMethods) ListTile(title: Text(m)),
+          Text(t('planJazzcashCardHowto')),
+          Text(t('international'),
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+          for (final m in _internationalMethods) ListTile(title: Text(m)),
+          const SizedBox(height: 8),
+          Text(t('noRealPayment')),
+        ],
         const SizedBox(height: 8),
         TextButton(
           onPressed: () => billing.restorePurchases(),
@@ -260,15 +318,24 @@ class _PlanScreenState extends State<PlanScreen> {
   /// The ACTIVE circle's plan (v0.6.39): tier + member cap +
   /// expiry, or "no paid plan" (free, 10), or "expired" (back to
   /// 10 — existing members stay, the text says so).
+  ///
+  /// v0.6.43: a tier bought through Google Play is ALSO shown
+  /// here (local grant on this phone — the RTDB plan only
+  /// changes via an activation code, so other phones do not see
+  /// it; the cap on this phone does move).
   Widget _currentPlanCard(
     BuildContext context,
     SyncService? sync,
+    BillingService billing,
     bool isUrdu,
   ) {
     String t(String key) => tr(isUrdu, key);
     String tf(String key, [Map<String, Object> args = const {}]) =>
         trf(isUrdu, key, args);
     final circle = sync?.activeCircle;
+    final playTier = circle == null
+        ? null
+        : billing.playTierForCircle(circle.id);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -281,37 +348,52 @@ class _PlanScreenState extends State<PlanScreen> {
             const SizedBox(height: 8),
             if (circle == null) ...[
               Text(t('planNoCircle')),
+            ] else if (circle.plan != null) ...[
+              Text(circle.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(t(_tierKey(circle.plan!.tier))),
+              Text(tf('planMembersUpTo', {
+                'count': tierMemberCap(circle.plan!.tier).toString(),
+              })),
+              const SizedBox(height: 4),
+              if (circle.plan!.isActiveAt(
+                DateTime.now().millisecondsSinceEpoch,
+              ))
+                Text(
+                  '${t('planExpiresOn')} ${DateFormat.yMMMd().format(
+                    DateTime.fromMillisecondsSinceEpoch(
+                      circle.plan!.expiresAtMs,
+                    ),
+                  )}',
+                )
+              else
+                Text(
+                  t('planExpired'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.red,
+                  ),
+                ),
+            ] else if (playTier != null) ...[
+              Text(circle.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(t(_tierKey(playTier))),
+              Text(tf('planMembersUpTo', {
+                'count': tierMemberCap(playTier).toString(),
+              })),
+              const SizedBox(height: 4),
+              Text(
+                tf('planPlayGranted', {
+                  'tier': t(_tierNameKey(playTier)),
+                }),
+              ),
             ] else ...[
               Text(circle.name,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
-              if (circle.plan == null) ...[
-                Text(t('planNone')),
-              ] else ...[
-                Text(t(_tierKey(circle.plan!.tier))),
-                Text(tf('planMembersUpTo', {
-                  'count': tierMemberCap(circle.plan!.tier).toString(),
-                })),
-                const SizedBox(height: 4),
-                if (circle.plan!.isActiveAt(
-                  DateTime.now().millisecondsSinceEpoch,
-                ))
-                  Text(
-                    '${t('planExpiresOn')} ${DateFormat.yMMMd().format(
-                      DateTime.fromMillisecondsSinceEpoch(
-                        circle.plan!.expiresAtMs,
-                      ),
-                    )}',
-                  )
-                else
-                  Text(
-                    t('planExpired'),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.red,
-                    ),
-                  ),
-              ],
+              Text(t('planNone')),
             ],
           ],
         ),
@@ -319,9 +401,11 @@ class _PlanScreenState extends State<PlanScreen> {
     );
   }
 
-  /// The three tiers + prices (v0.6.39). No buy buttons here —
-  /// tiers are unlocked with an activation code, not with Play
-  /// Billing (the Family plan above keeps the Play Billing path).
+  /// The three tiers + prices (v0.6.39). In the sideload build
+  /// tiers are unlocked with an activation code (the Family plan
+  /// above keeps the Play Billing path); in the Play build
+  /// (v0.6.43) tapping a tier offers "Subscribe via Google Play"
+  /// for that tier instead.
   ///
   /// v0.6.42: every tier row is tappable (full-row InkWell) —
   /// tapping one selects it and shows its price panel below.
@@ -389,16 +473,26 @@ class _PlanScreenState extends State<PlanScreen> {
   /// plan message prefilled. The redeem card stays admin-only —
   /// a non-admin viewer is told only the circle head can redeem
   /// the code.
+  ///
+  /// v0.6.43: in the PLAY build the WhatsApp button is replaced
+  /// by "Subscribe via Google Play" for this tier, and the
+  /// how-to-pay line by the Play payment note — no off-app
+  /// payment is offered or mentioned there.
   Widget _pricePanelCard(
     String Function(String) t,
     String Function(String, [Map<String, Object>]) tf,
     bool isAdmin,
     String? circleName,
+    BillingService billing,
+    String? circleId,
   ) {
     final tier = _viewTier!;
     final price = tierPriceUsd(tier);
     final cap = tierMemberCap(tier);
     final color = AppColors.tierColor(tier);
+    final playTier = circleId == null
+        ? null
+        : billing.playTierForCircle(circleId);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -426,22 +520,96 @@ class _PlanScreenState extends State<PlanScreen> {
             const SizedBox(height: 4),
             Text(tf('planMembersUpTo', {'count': cap.toString()})),
             const SizedBox(height: 8),
-            Text(t('planHowToPay')),
-            if (!isAdmin) ...[
-              const SizedBox(height: 8),
-              Text(t('planAdminOnlyRedeem'),
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
+            if (_isPlayBuild) ...[
+              if (playTier == tier)
+                Text(
+                  tf('planPlayGranted', {'tier': t(_tierNameKey(tier))}),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                )
+              else
+                Text(t('planPlayPaymentNote')),
+            ] else ...[
+              Text(t('planHowToPay')),
+              if (!isAdmin) ...[
+                const SizedBox(height: 8),
+                Text(t('planAdminOnlyRedeem'),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+              ],
             ],
             const SizedBox(height: 12),
-            SunsetButton(
-              onPressed: () =>
-                  _wantThisPlan(t, tf, tier, price, cap, circleName),
-              child: Text(t('planWantThis')),
-            ),
+            if (_isPlayBuild)
+              if (playTier == tier)
+                FilledButton(
+                  onPressed: null,
+                  child: Text(t('subscribed')),
+                )
+              else
+                SunsetButton(
+                  onPressed: () =>
+                      _subscribeTier(tier, circleId, billing, t),
+                  child: Text(t('planSubscribePlay')),
+                )
+            else
+              SunsetButton(
+                onPressed: () =>
+                    _wantThisPlan(t, tf, tier, price, cap, circleName),
+                child: Text(t('planWantThis')),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  /// Subscribe to a tier through Google Play Billing (v0.6.43,
+  /// Play build only). Every store state is shown honestly: a
+  /// missing product or an unavailable store is a message, never
+  /// a fake charge. On success the purchase stream fires and
+  /// the screen rebuilds to show the granted tier.
+  Future<void> _subscribeTier(
+    String tier,
+    String? circleId,
+    BillingService billing,
+    String Function(String) t,
+  ) async {
+    final productId = tierProductId(tier);
+    if (productId == null || billing.tierProduct(tier) == null) {
+      _showMessage(context, t('planPlayProductMissing'));
+      return;
+    }
+    switch (billing.status) {
+      case BillingStatus.unavailable:
+        _showMessage(context, t('billingNotAvailable'));
+        return;
+      case BillingStatus.productMissing:
+        _showMessage(context, t('planPlayProductMissing'));
+        return;
+      case BillingStatus.error:
+        _showMessage(context, billing.error ?? t('billingError'));
+        return;
+      case BillingStatus.loading:
+        return;
+      case BillingStatus.purchasePending:
+        _showMessage(context, t('planPlayPending'));
+        return;
+      case BillingStatus.ready:
+      case BillingStatus.purchased:
+        // Purchased here can mean the FAMILY plan (or another
+        // tier) — it never blocks buying THIS tier. The button
+        // itself is disabled when this tier is already granted.
+        break;
+    }
+    final started = await billing.buySubscription(
+      productId: productId,
+      circleId: circleId,
+    );
+    if (!mounted) return;
+    if (!started) {
+      _showMessage(context, t('billingError'));
+    }
+    // On success the purchase stream fires and the screen rebuilds
+    // to show the granted tier — nothing is claimed before the
+    // store says so.
   }
 
   /// "I want this plan": WhatsApp to the owner with the plan
