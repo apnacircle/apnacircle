@@ -1,15 +1,17 @@
 // v0.6.34 tests — fault #7: chat voice message had no send button.
 //
-// The old flow was hold-to-record, release-to-send: the recording
-// banner offered only Cancel, release uploaded straight to
+// The old flow (v0.6.29–v0.6.41) was hold-to-record, release-to-review:
+// the recording banner offered only Cancel, release uploaded straight to
 // Firebase Storage, and on the (currently certain) upload failure
 // the recording was dropped with only a SnackBar — the user saw
 // "recorded fine, no send option, only cancel". The fix is a
-// review state after release: Send + Cancel + play preview, and
+// review state after stopping: Send + Cancel + play preview, and
 // a failed upload returns to review with the recording kept so
 // Send can be retried. These tests cover the pure state machine
 // ([VoiceSendFlow]) that drives that UI, plus the too-short
-// discard that still applies on release.
+// discard that still applies on stop. v0.6.42: the trigger is now
+// tap-to-record / tap-Send-to-stop-and-send (no long-press); the
+// transitions below are unchanged, only their trigger names are.
 import 'package:apnacircle/core/voice_message.dart';
 import 'package:apnacircle/services/voice_message_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +29,7 @@ void main() {
       expect(flow.pendingSeconds, 0);
     });
 
-    test('recording → review on release: Send AND Cancel both offered',
+    test('recording → review on stop: Send AND Cancel both offered',
         () {
       final flow = VoiceSendFlow();
       expect(flow.startRecording(), isTrue);
@@ -50,7 +52,7 @@ void main() {
       expect(flow.pendingSeconds, 7);
     });
 
-    test('too-short recording on release is discarded: back to idle, '
+    test('too-short recording on stop is discarded: back to idle, '
         'no review, no send', () {
       final flow = VoiceSendFlow();
       expect(flow.startRecording(), isTrue);
@@ -68,7 +70,7 @@ void main() {
       expect(flow.pendingSeconds, 0);
     });
 
-    test('failed stop on release is discarded the same way', () {
+    test('failed stop on stop is discarded the same way', () {
       final flow = VoiceSendFlow();
       expect(flow.startRecording(), isTrue);
       expect(
@@ -197,7 +199,7 @@ void main() {
   });
 
   group('too-short discard still applies (v0.6.29 helper)', () {
-    test('under 1 second is discarded on release', () {
+    test('under 1 second is discarded on stop', () {
       expect(isVoiceMessageTooShort(durationMs: 0), isTrue);
       expect(isVoiceMessageTooShort(durationMs: 999), isTrue);
       expect(isVoiceMessageTooShort(durationMs: 1000), isFalse);
