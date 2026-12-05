@@ -9,7 +9,6 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/alert_notification.dart';
-import '../core/alerts.dart';
 import '../core/app_colors.dart';
 import '../core/app_lock_service.dart';
 import '../core/avatar_letter.dart';
@@ -41,7 +40,6 @@ import '../services/background_location_service.dart';
 import '../services/call_service.dart';
 import '../services/family_service.dart';
 import '../services/join_request_service.dart';
-import '../services/sos_sms_service.dart';
 import '../services/notification_service.dart';
 import '../services/office_hours_service.dart';
 import '../services/pin_service.dart';
@@ -51,7 +49,8 @@ import '../widgets/join_request_overlay.dart';
 import '../widgets/office_hours_banner.dart';
 
 /// Home: live map + member cards with distance (km), battery,
-/// online/offline + last location. SOS button is always visible.
+/// online/offline + last location. The SOS buttons live on the
+/// Alerts tab (v0.6.42 — moved off the Map).
 ///
 /// NOTE (v0.6.15, tiles v0.6.20): the map is flutter_map with
 /// OpenStreetMap tiles — free, no API key, no card. (v0.6.19 tried
@@ -202,13 +201,6 @@ class _HomeMapScreenState extends State<HomeMapScreen>
   StreamSubscription<SmsLocation>? _smsSub;
   bool _iAmOffline = false;
   bool _smsFallbackOn = false;
-
-  // Bottom padding of the members list, so the floating SOS button
-  // can NEVER cover the last member row (v0.6.1: it used to cover
-  // Ammi's row). FAB height 56 + 16 bottom margin + 16 spare = 88.
-  // With this padding the last row scrolls fully clear of the
-  // button on any screen height.
-  static const double membersListBottomPadding = 88;
 
   // v0.6.3: which circle+user the child-side lock subscription is
   // running for. Home is the landing screen after every login, so
@@ -910,14 +902,14 @@ class _HomeMapScreenState extends State<HomeMapScreen>
   /// Settings. The map platform view was never mounted for other
   /// tabs, but the widget subtree + marker work was wasted on
   /// every setState. The selected tab renders exactly as before.
-  Widget _pageFor(int tab, List<Member> members, bool smsSosOn) {
+  Widget _pageFor(int tab, List<Member> members) {
     // v0.6.24 order: 0 Chat, 1 Map, 2 Alerts, 3 Locks, 4 Plan,
     // 5 Settings (default).
     switch (tab) {
       case 0:
         return const ChatScreen();
       case 1:
-        return _mapTab(members, smsSosOn);
+        return _mapTab(members);
       case 2:
         return const AlertsScreen();
       case 3:
@@ -952,9 +944,6 @@ class _HomeMapScreenState extends State<HomeMapScreen>
     final joinRequests = context.watch<JoinRequestService>();
     final totalPending =
         joinRequests.pendingByCircle.values.fold(0, (a, b) => a + b);
-    // v0.6.18: the separate SMS SOS button shows only when the
-    // parent turned the "SOS by SMS" alert ON (default OFF).
-    final smsSosOn = family.myMember?.alerts[AlertType.sosSms] ?? false;
     return Scaffold(
       appBar: AppBar(
         // v0.6.40 Bold Sunset: gradient header, white title/icons.
@@ -1006,41 +995,7 @@ class _HomeMapScreenState extends State<HomeMapScreen>
           ),
         ],
       ),
-      body: _pageFor(_tab, members, smsSosOn),
-      // v0.6.24: the SOS buttons live on the Map tab, which is
-      // now index 1 (Chat is 0).
-      floatingActionButton: _tab == 1 && !_mapFullscreen
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // v0.6.18: a SEPARATE SMS SOS button — only when the
-                // parent turned the "SOS by SMS" alert ON (default
-                // OFF). Orange, above the normal SOS button, so the
-                // two can never be confused; it asks first (see
-                // _sendSmsSos) because every press costs money.
-                if (smsSosOn)
-                  FloatingActionButton.extended(
-                    heroTag: 'sms_sos',
-                    onPressed: () => _sendSmsSos(context),
-                    backgroundColor: Colors.orange,
-                    icon: const Icon(Icons.sms),
-                    label: const Text('SMS SOS'),
-                  ),
-                if (smsSosOn) const SizedBox(height: 12),
-                FloatingActionButton.extended(
-                  heroTag: 'sos',
-                  onPressed: () => _sendSos(context),
-                  backgroundColor: Colors.red,
-                  // v0.6.1: was Icons.sos — that icon IS the letters "SOS",
-                  // so next to the "SOS" label the button read "SOS SOS".
-                  // Icons.emergency is a siren glyph, so the label "SOS"
-                  // now appears exactly once.
-                  icon: const Icon(Icons.emergency),
-                  label: Text(t('sos')),
-                ),
-              ],
-            )
-          : null,
+      body: _pageFor(_tab, members),
       bottomNavigationBar: _mapFullscreen
           ? null
           : BottomNavigationBar(
@@ -1319,7 +1274,7 @@ class _HomeMapScreenState extends State<HomeMapScreen>
     );
   }
 
-  Widget _mapTab(List<Member> members, bool smsSosOn) {
+  Widget _mapTab(List<Member> members) {
     final lang = context.watch<LanguageService>();
     String t(String key) => tr(lang.isUrdu, key);
     String tf(String key, [Map<String, Object> args = const {}]) =>
@@ -1510,8 +1465,7 @@ class _HomeMapScreenState extends State<HomeMapScreen>
         // screen; tap the header to expand it.
         if (!_mapFullscreen) ...[
           // Members header — just the expandable list title now
-          // (the group-call button moved to the AppBar: the
-          // header sits at the bottom, under the SOS FABs).
+          // (the group-call button moved to the AppBar).
           ListTile(
             dense: true,
             title: Text(tf('scr_homeFamilyCount',
@@ -1526,15 +1480,10 @@ class _HomeMapScreenState extends State<HomeMapScreen>
           SizedBox(
             height: _membersExpanded ? 220 : 0,
             child: ListView(
-              // Bottom padding clears the floating SOS button —
-              // see membersListBottomPadding above. With the
-              // second (SMS SOS) button showing, the list needs
-              // room for both.
-              padding: EdgeInsets.only(
-                bottom: smsSosOn
-                    ? membersListBottomPadding + 60
-                    : membersListBottomPadding,
-              ),
+              // v0.6.42: the SOS buttons moved to the Alerts tab,
+              // so no floating button hangs over this list any
+              // more — a small bottom padding is all it needs.
+              padding: const EdgeInsets.only(bottom: 16),
               children: [
                 // v0.6.37: only monitored members — a worker who
                 // is not monitored right now has no card here.
@@ -1995,141 +1944,6 @@ class _HomeMapScreenState extends State<HomeMapScreen>
               : (error ?? tf('scr_homeRemoveFailed', {'name': m.name})),
         ),
       ),
-    );
-  }
-
-  Future<void> _sendSos(BuildContext context) =>
-      _sendAlert(context, viaSms: false);
-
-  /// v0.6.18: the SEPARATE SMS SOS button. It asks FIRST, because
-  /// it costs money (~Rs. 2 per member SMS, charged to this SIM):
-  /// nothing is sent unless the user confirms. Only for a real
-  /// emergency — when the net is off or the family's apps are
-  /// closed, so the normal SOS cannot reach them.
-  Future<void> _sendSmsSos(BuildContext context) async {
-    final isUrdu = context.read<LanguageService>().isUrdu;
-    String t(String key) => tr(isUrdu, key);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(t('scr_homeSendSmsSosTitle')),
-        content: Text(t('scr_homeSendSmsSosBody')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(t('cancel')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(t('scr_homeSendSms')),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    await _sendAlert(context, viaSms: true);
-  }
-
-  Future<void> _sendAlert(BuildContext context, {required bool viaSms}) async {
-    final isUrdu = context.read<LanguageService>().isUrdu;
-    String t(String key) => tr(isUrdu, key);
-    String tf(String key, [Map<String, Object> args = const {}]) =>
-        trf(isUrdu, key, args);
-    // v0.6.37: the office circle is closed — no SOS in it until
-    // it opens again (the user's words: "Time ke baad koi chat,
-    // koi SOS nahi"). Per office circle only; a family circle is
-    // never closed. Say so plainly instead of sending nothing
-    // and looking broken.
-    final office = context.read<OfficeHoursService>();
-    if (office.isOffice && !office.isOpen()) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(t('office_closedSos'))),
-        );
-      }
-      return;
-    }
-    final family = context.read<FamilyService>();
-    final sync = context.read<SyncService>();
-    final sosSms = context.read<SosSmsService>();
-    final mine = family.myMember;
-    // v0.3: the SOS event goes to the whole circle (RTDB) so the
-    // parent's phone gets it live; FCM push for the same event
-    // needs a server (see NotificationService — not faked here).
-    var rtdbSent = false;
-    if (sync.isAvailable && sync.activeCircleId != null && mine != null) {
-      await sync.sendEvent(
-        sync.activeCircleId!,
-        CircleEvent(
-          type: 'sos',
-          fromUid: mine.id,
-          fromName: mine.name,
-          at: DateTime.now(),
-          lat: mine.lat,
-          lon: mine.lon,
-        ),
-      );
-      rtdbSent = true;
-    }
-    // v0.6.18: SOS by SMS to the whole family — only from the
-    // separate SMS SOS button (viaSms), never from the normal SOS
-    // button. It works even when the app is closed on their phones
-    // (and even when THIS phone has no data), because it needs no
-    // server and no internet, only mobile signal. It runs whether
-    // or not the RTDB event above went out. Costs the sender
-    // ~Rs. 2 per member SMS without a bundle; a successful batch
-    // is throttled for 60 s so a double-tap does not charge twice.
-    var smsSent = 0;
-    var smsNeeded = false;
-    var smsDenied = false;
-    var smsThrottled = false;
-    if (viaSms && mine != null) {
-      final result = await sosSms.sendSosSms(
-        fromName: mine.name,
-        members: family.members,
-        senderId: mine.id,
-        lat: mine.lat,
-        lon: mine.lon,
-      );
-      smsSent = result.sent;
-      smsNeeded = result.recipients > 0;
-      smsDenied = result.permissionDenied;
-      smsThrottled = result.throttled;
-    }
-    if (!context.mounted) return;
-    final String message;
-    if (rtdbSent && smsSent > 0) {
-      message = smsSent == 1
-          ? t('scr_homeSosSentSmsOne')
-          : tf('scr_homeSosSentSmsMany', {'count': smsSent});
-    } else if (rtdbSent && smsDenied && smsNeeded) {
-      message = t('scr_homeSosSmsBlocked');
-    } else if (rtdbSent && smsNeeded && smsSent == 0 && !smsThrottled) {
-      // v0.6.34 QA: SMS was needed and nothing went out, but the
-      // old code fell through to plain "SOS sent" — the user
-      // believed the SMS reached their family when it did not.
-      // Say so plainly so they can retry.
-      message = t('scr_homeSosSmsFailed');
-    } else if (rtdbSent && viaSms && !smsNeeded && !smsThrottled) {
-      // v0.6.34 QA: same lie the other way — nobody has a mobile
-      // number saved, so no SMS could be sent at all, yet the old
-      // "SOS sent" hid it.
-      message = t('scr_homeSosNoNumbers');
-    } else if (rtdbSent) {
-      message = t('sosSent');
-    } else if (smsSent > 0) {
-      message = smsSent == 1
-          ? t('scr_homeSosSentSmsOnlyOne')
-          : tf('scr_homeSosSentSmsOnlyMany', {'count': smsSent});
-    } else if (smsThrottled) {
-      message = t('scr_homeSosThrottled');
-    } else if (smsDenied) {
-      message = t('scr_homeSosSmsDenied');
-    } else {
-      message = t('scr_homeSosFailed');
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
     );
   }
 }
