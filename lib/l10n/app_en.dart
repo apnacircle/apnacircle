@@ -353,9 +353,10 @@ const Map<String, String> enStrings = {
   'scr_chatLoading': 'Loading…',
   'scr_chatLoadOlder': 'Load older messages',
   'scr_chatReadBy': 'Read by {count}',
-  'scr_chatRecordingBanner': 'Recording… {seconds} s — release to review, then send',
+  'scr_chatRecordingBanner': 'Recording… {seconds} s — tap Send to stop and send',
   'scr_chatMessageHint': 'Message family…',
   'scr_chatAttachTooltip': 'Send photo, video or file',
+  'scr_chatVoiceRecord': 'Record voice message',
   'scr_chatSend': 'Send',
   'scr_chatStop': 'Stop',
   'scr_chatPlay': 'Play',
@@ -639,7 +640,7 @@ const Map<String, String> enStrings = {
   'svc_voiceMicPermission': 'Microphone permission was not granted — turn on the mic in Settings.',
   'svc_voiceRecordingFailed': 'Recording failed ({e}).',
   'svc_voiceRecordingFailedPlain': 'Recording failed.',
-  'svc_voiceTooShort': 'Recording too short — press and hold again.',
+  'svc_voiceTooShort': 'Recording too short — tap the mic and try again.',
   'svc_voiceNotSaved': 'The recording was not saved.',
   'svc_familyMember': 'A family member',
   'svc_callIncomingVideo': 'Incoming video call',
@@ -810,6 +811,31 @@ const Map<String, String> enStrings = {
   'planTierSilver': 'Silver — \$5/year · up to 10 members',
   'planTierGold': 'Gold — \$10/year · up to 20 members',
   'planTierPlatinum': 'Platinum — \$20/year · up to 40 members',
+  // v0.6.42: tappable tiers + price panel + "I want this plan"
+  // (WhatsApp to the owner) + Contact & pay block.
+  'planTapHint': 'Tap a plan to see its price',
+  'planNameSilver': 'Silver',
+  'planNameGold': 'Gold',
+  'planNamePlatinum': 'Platinum',
+  'planPerYear': 'per year',
+  'planHowToPay':
+      'Pay with JazzCash or Easypaisa, get the activation code from the owner, then enter it in "Have a code?" below.',
+  'planAdminOnlyRedeem': 'Only the circle head can redeem the code.',
+  'planWantThis': 'I want this plan',
+  'planWantMessage':
+      'I want the {tier} plan — {price}/year, up to {cap} members. Please send me the payment details and activation code.',
+  'planWantMessageCircle':
+      'I want the {tier} plan — {price}/year, up to {cap} members. Please send me the payment details and activation code. Circle: {circle}.',
+  'planMessageCopied':
+      'Message copied — paste it to Mujahid on WhatsApp.',
+  'planContactTitle': 'Contact & pay',
+  'planWhatsAppChat': 'Chat on WhatsApp',
+  'planBankTitle': 'Bank transfer',
+  'planBank': 'Bank',
+  'planAccountTitle': 'Account title',
+  'planBankNote':
+      'Pay by bank transfer, then send the payment proof on WhatsApp — the owner will generate your plan code.',
+  'planCopied': 'Copied',
   'planCurrent': 'This circle’s plan',
   'planNone': 'No paid plan — free, up to 10 members.',
   'planExpiresOn': 'Expires on',
