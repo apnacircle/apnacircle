@@ -114,8 +114,13 @@ void main() {
       await player.dispose();
     });
 
-    test('a second alert inside the window restarts the 4 seconds, '
-        'without a second overlapping playback', () async {
+    test('v0.6.41: a second alert inside the window is DROPPED — '
+        'the bell still stops at the ORIGINAL 4-second mark', () async {
+      // The v0.6.34 version of this test asserted the old rule
+      // (re-ring restarts the 4 seconds). That rule was the bug:
+      // re-triggers faster than every 4 s kept the bell ringing
+      // forever (user-reported 5 Dec 2026). New rule: one ring =
+      // max 4 s; a re-trigger while ringing is ignored entirely.
       final fake = _FakeBell();
       final player = AlertSoundPlayer(
         playBell: fake.play,
@@ -126,11 +131,16 @@ void main() {
       await player.ring();
       await player.ring();
       expect(fake.playVolumes, [1.0]);
-      expect(fake.timerDurations, [
-        const Duration(seconds: 4),
-        const Duration(seconds: 4),
-      ]);
+      // Only ONE stop timer exists — the second ring created none.
+      expect(fake.timerDurations, [const Duration(seconds: 4)]);
       expect(player.isRinging, isTrue);
+
+      // The ORIGINAL 4-second timer fires: the bell stops, once.
+      fake.fireTimers();
+      await Future<void>.delayed(Duration.zero);
+      expect(fake.stopCalls, 1);
+      expect(player.isRinging, isFalse);
+      expect(fake.timerCallbacks, isEmpty);
       await player.dispose();
     });
 
