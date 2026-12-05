@@ -42,6 +42,18 @@
 ///   there is no speaker in the test harness. Tests cover the
 ///   trigger logic, constants and the play/stop sequencing with a
 ///   fake player; the actual sound needs a live-device check.
+/// v0.6.41 (user-reported 5 Dec 2026 — the bell NEVER stopped):
+/// the old `ring()` cancelled the pending 4-second stop and
+/// started a FRESH 4-second window on every re-trigger, so
+/// re-triggers arriving faster than every 4 s (RTDB `onChildAdded`
+/// replays on reconnect, minute-bucket rollover in the dedupe)
+/// kept the bell ringing forever. NEW RULE, hard cap: one ring =
+/// max 4 seconds — a re-trigger while the bell is already ringing
+/// is DROPPED entirely (no new timer, no new playback); the bell
+/// stops at the original 4-second mark. A new alert AFTER the
+/// bell stopped rings fresh. The replay/dedupe guards in
+/// `NotificationService.showAlertFromEvent` (stale-event drop +
+/// seen event ids) are the other half of the same fix.
 library;
 
 import 'dart:async';
@@ -79,14 +91,22 @@ class AlertSound {
 /// the same package the chat screen uses for voice notes. For
 /// tests, [playBell]/[stopBell]/[createTimer] can be replaced with
 /// fakes, so the sequencing (play once at full volume, stop after
-/// exactly 4 s, re-ring restarts the 4-second window instead of
-/// stacking a second playback) is verifiable without a speaker.
+/// exactly 4 s, a re-ring while ringing is dropped so one ring
+/// never lasts longer than 4 s — v0.6.41) is verifiable without a
+/// speaker.
+///
+/// v0.6.41: [onRingingChanged] fires whenever [isRinging] flips
+/// (bell starts / stops), so the owner (NotificationService) can
+/// rebuild its stop-button UI without polling. It is a settable
+/// field (not a constructor-only callback) because the service
+/// also accepts an injected player in tests.
 class AlertSoundPlayer {
   AlertSoundPlayer({
     Future<void> Function({required double volume})? playBell,
     Future<void> Function()? stopBell,
     Timer Function(Duration duration, void Function() callback)?
         createTimer,
+    this.onRingingChanged,
   }) : _createTimer = createTimer ?? Timer.new {
     if (playBell == null || stopBell == null) {
       final player = AudioPlayer();
@@ -111,35 +131,46 @@ class AlertSoundPlayer {
   final Timer Function(Duration duration, void Function() callback)
       _createTimer;
 
+  /// Fires whenever [isRinging] flips (bell starts / stops).
+  /// Set by NotificationService so its stop button appears while
+  /// the bell rings and hides the moment it stops (v0.6.41).
+  void Function()? onRingingChanged;
+
   Timer? _stopTimer;
 
   /// True while the bell is currently ringing.
   bool get isRinging => _stopTimer != null;
 
   /// Ring the bell for [AlertSound.duration] at full volume.
-  /// If it is already ringing (a second, different alert arrived
-  /// inside the 4-second window), the playback keeps going and
-  /// the stop is pushed out to a fresh 4 seconds — never two
-  /// overlapping playbacks.
+  /// HARD CAP (v0.6.41): if it is already ringing, a re-trigger
+  /// is IGNORED entirely — the stop timer is NOT cancelled and NO
+  /// new timer is started, so the bell stops at the original
+  /// 4-second mark no matter how many re-triggers arrive. (The
+  /// old code restarted the 4-second window on every re-trigger,
+  /// so replays kept the bell ringing forever — user-reported
+  /// 5 Dec 2026.) Once the bell has stopped, a new ring starts
+  /// a fresh 4-second ring as before.
   Future<void> ring() async {
-    if (_stopTimer == null) {
-      try {
-        await _playBell(volume: AlertSound.volume);
-      } catch (e) {
-        // A bell that fails to start must never break the alert
-        // itself (the notification + banner still go out).
-        _stopTimer = null;
-        return;
-      }
+    if (_stopTimer != null) return;
+    try {
+      await _playBell(volume: AlertSound.volume);
+    } catch (e) {
+      // A bell that fails to start must never break the alert
+      // itself (the notification + banner still go out).
+      _stopTimer = null;
+      return;
     }
-    _stopTimer?.cancel();
     _stopTimer = _createTimer(AlertSound.duration, () {
       unawaited(stop());
     });
+    onRingingChanged?.call();
   }
 
-  /// Stop the bell immediately (e.g. on dispose).
+  /// Stop the bell immediately (e.g. on dispose, or the user's
+  /// "Stop bell" tap — v0.6.41). Fires [onRingingChanged] only
+  /// when the bell was actually ringing.
   Future<void> stop() async {
+    final wasRinging = _stopTimer != null;
     _stopTimer?.cancel();
     _stopTimer = null;
     try {
@@ -147,6 +178,7 @@ class AlertSoundPlayer {
     } catch (_) {
       // Stopping is best-effort; never throw out of the alert path.
     }
+    if (wasRinging) onRingingChanged?.call();
   }
 
   /// Cancel any pending stop and release the player. Safe to call
