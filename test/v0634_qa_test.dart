@@ -9,6 +9,7 @@ import 'package:apnacircle/screens/call_overlay_screen.dart';
 import 'package:apnacircle/services/alert_history_service.dart';
 import 'package:apnacircle/services/auth_service.dart';
 import 'package:apnacircle/services/family_service.dart';
+import 'package:apnacircle/services/notification_service.dart';
 import 'package:apnacircle/services/sos_sms_service.dart';
 import 'package:apnacircle/services/sync_service.dart';
 import 'package:flutter/material.dart';
@@ -99,6 +100,11 @@ void main() {
               ChangeNotifierProvider<FamilyService>.value(value: family),
               ChangeNotifierProvider<LanguageService>.value(
                 value: LanguageService(),
+              ),
+              // v0.6.41: AlertsScreen watches NotificationService
+              // for the ringing-bell stop banner.
+              ChangeNotifierProvider<NotificationService>.value(
+                value: NotificationService(SyncService(AuthService())),
               ),
             ],
             child: const Scaffold(body: AlertsScreen()),
