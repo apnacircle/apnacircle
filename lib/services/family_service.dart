@@ -121,6 +121,15 @@ class FamilyService extends ChangeNotifier {
   /// them as an alert.
   Stream<CircleEvent> get circleEvents => _eventsController.stream;
 
+  /// Test-only: push one circle event into [circleEvents] (the
+  /// production path is SyncService.subscribeEvents over RTDB,
+  /// which has no Firebase in widget tests). Used by
+  /// v0641_sos_bell_test.dart to drive the SOS SnackBar.
+  @visibleForTesting
+  void emitTestEvent(CircleEvent event) {
+    _eventsController.add(event);
+  }
+
   /// adminDisabled events already delivered, keyed
   /// "<fromUid>|<ISO time>" (v0.6.13 dedupe — see the subscribe
   /// callback). Unbounded growth is not a concern: one entry per
