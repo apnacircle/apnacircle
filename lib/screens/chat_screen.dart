@@ -68,13 +68,11 @@ class _ChatScreenState extends State<ChatScreen> {
   // send (pick → compress → upload) is in flight.
   final Set<String> _downloadingIds = {};
   bool _sendingMedia = false;
-  // v0.6.29 voice messages: hold-to-record state + the timer
+  // v0.6.42 voice messages: tap-to-record state + the timer
   // shown while recording, and in-chat audio playback (one player:
   // tapping another voice note stops the one playing).
-  // v0.6.34: release no longer auto-sends. The flow is driven by
-  // [VoiceSendFlow] — recording → review (Send + Cancel + play
-  // preview) → sending — and a failed upload returns to review
-  // with [_pendingVoiceFile] kept, so Send can be retried. The
+  // v0.6.34: a failed upload returns to review with
+  // [_pendingVoiceFile] kept, so Send can be retried. The
   // old release-to-send dropped the file on upload failure and
   // left the user with no send option at all (fault #7).
   final _voiceFlow = VoiceSendFlow();
@@ -505,10 +503,10 @@ class _ChatScreenState extends State<ChatScreen> {
     return ok;
   }
 
-  /// Voice message (v0.6.29) — hold the mic to start recording.
+  /// Voice message (v0.6.29) — tap the mic to start recording.
   /// Demo mode / no circle: refuse with the plain-words reason
   /// (same as the attach button). A recording waiting in review
-  /// is discarded first — holding the mic again means "record a
+  /// is discarded first — tapping the mic again means "record a
   /// new one instead".
   Future<void> _startVoiceRecording() async {
     if (_voiceFlow.isRecording || _sendingMedia) return;
@@ -547,14 +545,12 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
-  /// Release the mic (v0.6.34): stop the recording and hold it
-  /// in REVIEW — Send + Cancel + play preview — instead of
-  /// auto-sending. The old release-to-send uploaded straight to
-  /// Storage and, on the (currently certain) upload failure,
-  /// dropped the recording with only a SnackBar, so the user saw
-  /// "recorded fine, no send option" (fault #7). A too-short
-  /// recording is still discarded by the service, with the
-  /// plain-words reason.
+  /// Stop the recording and hold it in REVIEW — Send + Cancel +
+  /// play preview — instead of auto-sending (v0.6.34). Called
+  /// when Send is tapped while recording ([_sendVoiceRecording]);
+  /// the caller then sends the reviewed file at once. A
+  /// too-short recording is still discarded by the service, with
+  /// the plain-words reason.
   Future<void> _finishVoiceRecording() async {
     if (!_voiceFlow.isRecording) return;
     final isUrdu = context.read<LanguageService>().isUrdu;
@@ -583,10 +579,28 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// v0.6.42: tap Send WHILE recording — stop the recorder and
+  /// send the recording in one tap (tap-to-record, tap-to-send).
+  /// A stop failure or too-short recording shows the plain-words
+  /// reason and stays in chat (handled inside
+  /// [_finishVoiceRecording] — there is then nothing pending to
+  /// send). An upload failure falls back to the review banner
+  /// with the recording kept, so Send can be retried
+  /// ([_sendPendingVoiceMessage]). The office-closed guard is
+  /// respected too — the send funnels through
+  /// [_uploadAndSendMediaFile], which refuses in a closed office
+  /// circle and returns the recording to review.
+  Future<void> _sendVoiceRecording() async {
+    if (!_voiceFlow.isRecording || _sendingMedia) return;
+    await _finishVoiceRecording();
+    if (!mounted) return;
+    if (_voiceFlow.hasPendingSend) {
+      await _sendPendingVoiceMessage();
+    }
+  }
+
   /// Cancel a recording in progress (the Cancel button on the
-  /// recording banner, or the long-press cancelled — e.g. the
-  /// finger slid off the mic, which discards the recording just
-  /// like WhatsApp's slide-to-cancel).
+  /// recording banner).
   Future<void> _cancelVoiceRecording() async {
     if (!_voiceFlow.isRecording) return;
     _recordTimer?.cancel();
@@ -967,6 +981,34 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// v0.6.42: ONE sunset-gradient circle button for the chat
+  /// input row — the mic and the send button are the SAME widget,
+  /// so the mic turning into Send mid-recording is a straight
+  /// swap. The mic is a solid gradient-filled circle with a bold
+  /// white FILLED mic icon (never a thin outline on transparent,
+  /// which read as a disabled button). Same size and weight as
+  /// the text send button (v0.6.40 gradient).
+  Widget _sunsetCircleButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onPressed,
+  }) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: AppColors.sunsetGradient,
+        shape: BoxShape.circle,
+      ),
+      child: CircleAvatar(
+        backgroundColor: Colors.transparent,
+        child: IconButton(
+          icon: Icon(icon, color: Colors.white),
+          tooltip: tooltip,
+          onPressed: onPressed,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageService>();
@@ -1097,8 +1139,9 @@ class _ChatScreenState extends State<ChatScreen> {
             ],
           ),
         ),
-        // v0.6.29 recording banner: while the mic is held, the
-        // input row becomes a timer + Cancel — release to review.
+        // v0.6.42 recording banner: while recording (tap mic to
+        // start), the input row becomes a timer + Cancel — the
+        // trailing Send button stops the recording and sends it.
         if (_voiceFlow.isRecording)
           Padding(
             padding:
@@ -1117,11 +1160,10 @@ class _ChatScreenState extends State<ChatScreen> {
               ],
             ),
           ),
-        // v0.6.34 review banner (fault #7): after release, the
-        // finished recording waits here with BOTH Send and
-        // Cancel, plus play to hear it back first. A failed
-        // upload returns here too, recording kept, so Send can
-        // be retried instead of the note being lost.
+        // v0.6.34 review banner (fault #7): a recording whose
+        // send failed waits here with BOTH Send and Cancel, plus
+        // play to hear it back first — Send retries the upload
+        // instead of the note being lost.
         if (_voiceFlow.hasPendingSend && _pendingVoiceFile != null)
           Padding(
             padding:
@@ -1186,41 +1228,33 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              // v0.6.29: WhatsApp-style trailing button — mic while
-              // the box is empty (HOLD to record, release to
-              // review, then Send), send circle once text is typed.
+              // v0.6.42: tap-to-record trailing button — solid mic
+              // while the box is empty (tap to start; the button
+              // becomes Send the moment recording starts), send
+              // circle once text is typed. While recording, the
+              // voice Send wins over the text send, even if the
+              // user typed text meanwhile.
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: _ctrl,
                 builder: (context, value, _) {
-                  if (value.text.trim().isNotEmpty) {
-                    // v0.6.40: sunset gradient send button.
-                    return Container(
-                      decoration: const BoxDecoration(
-                        gradient: AppColors.sunsetGradient,
-                        shape: BoxShape.circle,
-                      ),
-                      child: CircleAvatar(
-                        backgroundColor: Colors.transparent,
-                        child: IconButton(
-                          icon: const Icon(Icons.send, color: Colors.white),
-                          tooltip: t('scr_chatSend'),
-                          onPressed: _send,
-                        ),
-                      ),
+                  if (_voiceFlow.isRecording) {
+                    return _sunsetCircleButton(
+                      icon: Icons.send,
+                      tooltip: t('scr_chatSend'),
+                      onPressed: _sendVoiceRecording,
                     );
                   }
-                  return GestureDetector(
-                    onLongPressStart: (_) => _startVoiceRecording(),
-                    onLongPressEnd: (_) => _finishVoiceRecording(),
-                    onLongPressCancel: _cancelVoiceRecording,
-                    child: CircleAvatar(
-                      backgroundColor:
-                          _voiceFlow.isRecording ? Colors.red : null,
-                      child: Icon(
-                        _voiceFlow.isRecording ? Icons.mic : Icons.mic_none,
-                        color: Colors.white,
-                      ),
-                    ),
+                  if (value.text.trim().isNotEmpty) {
+                    return _sunsetCircleButton(
+                      icon: Icons.send,
+                      tooltip: t('scr_chatSend'),
+                      onPressed: _send,
+                    );
+                  }
+                  return _sunsetCircleButton(
+                    icon: Icons.mic,
+                    tooltip: t('scr_chatVoiceRecord'),
+                    onPressed: _startVoiceRecording,
                   );
                 },
               ),
