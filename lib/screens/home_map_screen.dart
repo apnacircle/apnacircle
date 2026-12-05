@@ -588,10 +588,24 @@ class _HomeMapScreenState extends State<HomeMapScreen>
               'type': event.type,
             }),
         };
+        // v0.6.41: the SnackBar lives exactly as long as the bell
+        // (4 s) and carries a STOP action — once you have heard
+        // the SOS, one tap silences the bell instead of waiting
+        // it out (also the safety net if the bell ever misbehaves
+        // again). The bell itself is receiver-side and identical
+        // on every phone — same 4-second hard cap — so parent
+        // and child hear the same 4 seconds.
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(label),
             backgroundColor: Colors.red,
+            duration: const Duration(seconds: 4),
+            action: SnackBarAction(
+              label: tr(evUrdu, 'scr_homeStopBell'),
+              onPressed: () {
+                unawaited(notifications.stopAlertBell());
+              },
+            ),
           ),
         );
       });
