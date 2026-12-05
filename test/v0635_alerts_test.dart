@@ -3,7 +3,10 @@ import 'package:apnacircle/core/language_service.dart';
 import 'package:apnacircle/l10n/strings.dart';
 import 'package:apnacircle/models/member.dart';
 import 'package:apnacircle/screens/alerts_screen.dart';
+import 'package:apnacircle/services/auth_service.dart';
 import 'package:apnacircle/services/family_service.dart';
+import 'package:apnacircle/services/notification_service.dart';
+import 'package:apnacircle/services/sync_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -133,6 +136,11 @@ void main() {
               ChangeNotifierProvider<FamilyService>.value(value: family),
               ChangeNotifierProvider<LanguageService>.value(
                 value: LanguageService(),
+              ),
+              // v0.6.41: AlertsScreen watches NotificationService
+              // for the ringing-bell stop banner.
+              ChangeNotifierProvider<NotificationService>.value(
+                value: NotificationService(SyncService(AuthService())),
               ),
             ],
             child: const Scaffold(body: AlertsScreen()),
