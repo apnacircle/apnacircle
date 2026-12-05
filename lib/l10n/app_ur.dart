@@ -354,9 +354,10 @@ const Map<String, String> urStrings = {
   'scr_chatLoading': 'لوڈ ہو رہا ہے…',
   'scr_chatLoadOlder': 'پرانے پیغامات لوڈ کریں',
   'scr_chatReadBy': '{count} نے پڑھا',
-  'scr_chatRecordingBanner': 'ریکارڈنگ… {seconds} سیکنڈ — جائزہ لینے کے لیے چھوڑ دیں، پھر بھیجیں',
+  'scr_chatRecordingBanner': 'ریکارڈنگ… {seconds} سیکنڈ — روکنے اور بھیجنے کے لیے بھیجیں دبائیں',
   'scr_chatMessageHint': 'فیملی کو پیغام لکھیں…',
   'scr_chatAttachTooltip': 'تصویر، ویڈیو یا فائل بھیجیں',
+  'scr_chatVoiceRecord': 'صوتی پیغام ریکارڈ کریں',
   'scr_chatSend': 'بھیجیں',
   'scr_chatStop': 'روکیں',
   'scr_chatPlay': 'چلائیں',
@@ -811,6 +812,31 @@ const Map<String, String> urStrings = {
   'planTierSilver': 'سلور — \$5/سال · 10 ممبرز تک',
   'planTierGold': 'گولڈ — \$10/سال · 20 ممبرز تک',
   'planTierPlatinum': 'پلاٹینم — \$20/سال · 40 ممبرز تک',
+  // v0.6.42: tappable tiers + price panel + "I want this plan"
+  // (WhatsApp to the owner) + Contact & pay block.
+  'planTapHint': 'قیمت دیکھنے کے لیے کسی منصوبے پر دبائیں',
+  'planNameSilver': 'سلور',
+  'planNameGold': 'گولڈ',
+  'planNamePlatinum': 'پلاٹینم',
+  'planPerYear': 'ہر سال',
+  'planHowToPay':
+      'جاز کیش یا ایزی پیسہ سے ادائیگی کریں، مالک سے ایکٹیویشن کوڈ لیں، پھر اسے نیچے "کوڈ ہے؟" میں درج کریں۔',
+  'planAdminOnlyRedeem': 'کوڈ صرف سرکل کا سربراہ ہی چلا سکتا ہے۔',
+  'planWantThis': 'مجھے یہ منصوبہ چاہیے',
+  'planWantMessage':
+      'مجھے {tier} منصوبہ چاہیے — {price}/سال، {cap} ممبرز تک۔ براہ کرم ادائیگی کی تفصیلات اور ایکٹیویشن کوڈ بھیج دیں۔',
+  'planWantMessageCircle':
+      'مجھے {tier} منصوبہ چاہیے — {price}/سال، {cap} ممبرز تک۔ براہ کرم ادائیگی کی تفصیلات اور ایکٹیویشن کوڈ بھیج دیں۔ سرکل: {circle}۔',
+  'planMessageCopied':
+      'پیغام کاپی ہو گیا — اسے واٹس ایپ پر مجاہد کو پیسٹ کریں۔',
+  'planContactTitle': 'رابطہ اور ادائیگی',
+  'planWhatsAppChat': 'واٹس ایپ پر بات کریں',
+  'planBankTitle': 'بینک ٹرانسفر',
+  'planBank': 'بینک',
+  'planAccountTitle': 'اکاؤنٹ کا نام',
+  'planBankNote':
+      'بینک ٹرانسفر سے ادائیگی کریں، پھر ادائیگی کا ثبوت واٹس ایپ پر بھیجیں — مالک آپ کا منصوبہ کوڈ بنا دے گا۔',
+  'planCopied': 'کاپی ہو گیا',
   'planCurrent': 'اس سرکل کا منصوبہ',
   'planNone': 'کوئی ادا شدہ منصوبہ نہیں — مفت، 10 ممبرز تک۔',
   'planExpiresOn': 'ختم ہونے کی تاریخ',
