@@ -17,8 +17,9 @@ import 'package:flutter_test/flutter_test.dart';
 ///   default, changeable only with the parent PIN. OFF = no SMS
 ///   ever goes out, no cost ever.
 /// * The normal SOS button NEVER sends SMS (free, as before).
-/// * A SEPARATE orange "SMS SOS" button sits above the SOS button
-///   and shows ONLY when the toggle is ON. Pressing it asks first
+/// * A SEPARATE orange "SMS SOS" button sits below the SOS button
+///   on the Alerts tab (v0.6.42 — moved off the Map tab) and
+///   shows ONLY when the toggle is ON. Pressing it asks first
 ///   (confirm dialog with the cost) — for a real emergency only.
 Member _member(String id, String phone) => Member(
       id: id,
