@@ -15,6 +15,7 @@ import '../models/chat_message.dart';
 import '../models/circle.dart';
 import '../models/member.dart';
 import 'background_location_service.dart';
+import 'billing_service.dart';
 import 'device_owner_service.dart';
 import 'sync_service.dart';
 
@@ -52,9 +53,21 @@ class FamilyService extends ChangeNotifier {
   /// Member cap for the ACTIVE circle (v0.6.39): the paid tier's
   /// cap while its plan is live, otherwise the free cap (10).
   /// Demo mode (no sync / no active circle) is always 10.
+  ///
+  /// v0.6.43: a tier bought through Google Play (see
+  /// BillingService.playTierForCircle) ALSO raises the cap — the
+  /// higher of the RTDB plan cap and the local Play grant wins.
+  /// The grant is local to the buying phone (same honesty limit
+  /// as the family flag); the cap that matters — join approval —
+  /// runs on the head's phone, which is where the purchase was
+  /// made. A Play grant never LOWERS the cap.
   int get memberCap {
     final plan = _sync?.activeCircle?.plan;
-    return effectiveMemberCap(plan);
+    final cap = effectiveMemberCap(plan);
+    final playTier = _billing?.playTierForCircle(_sync?.activeCircleId);
+    if (playTier == null) return cap;
+    final playCap = tierMemberCap(playTier);
+    return playCap > cap ? playCap : cap;
   }
 
   bool get isFull => _members.length >= memberCap;
@@ -169,6 +182,16 @@ class FamilyService extends ChangeNotifier {
 
   void attachSync(SyncService sync) {
     _sync = sync;
+  }
+
+  BillingService? _billing;
+
+  /// Play Billing wiring (v0.6.43): a tier bought through Google
+  /// Play raises this phone's member cap (see [memberCap]).
+  /// Optional — without it the cap comes from the RTDB plan only,
+  /// exactly as before.
+  void attachBilling(BillingService billing) {
+    _billing = billing;
   }
 
   /// Add a member. Returns false (and adds nobody) when the circle
