@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/activation_code.dart';
 import '../core/app_colors.dart';
@@ -46,6 +47,20 @@ import 'pin_gate_dialog.dart';
 /// it in the "Have a code?" field, and the plan unlocks on the
 /// ACTIVE circle for 1 year.
 ///
+/// v0.6.42 — the tiers are tappable: tapping one shows its
+/// price panel (price + member cap + how to pay) and an "I want
+/// this plan" button that opens WhatsApp to the owner with the
+/// plan message prefilled. The Contact & pay block below it shows
+/// the owner's WhatsApp number and UBL bank details (user order
+/// 5 Dec 2026 — "yehi number aur bank details dikhao"): an
+/// international / card-holding buyer pays by bank transfer /
+/// SWIFT, sends the proof on WhatsApp, and the owner generates
+/// that tier's activation code. No card-payment button, no Play
+/// Billing for tiers — the activation-code model is unchanged.
+/// (That is the one in-app exception to the boundary below: the
+/// owner himself ordered his own number + bank details shown, so
+/// a buyer can pay him off-app and get a code.)
+///
 /// PLAY POLICY BOUNDARY (hard): this screen NEVER steers to a
 /// non-Play payment — no button, link, webview or text pointing
 /// to website payment, JazzCash/Easypaisa wallet payment, or any
@@ -54,7 +69,12 @@ import 'pin_gate_dialog.dart';
 /// (that payment still flows through Play Billing, so it is
 /// allowed). Wallet-payment instructions live OUTSIDE the app only.
 class PlanScreen extends StatefulWidget {
-  const PlanScreen({super.key});
+  const PlanScreen({super.key, this.launchLink});
+
+  /// Test hook / link opener: when null, url_launcher opens the
+  /// link in the external app (WhatsApp). Tests pass a fake that
+  /// records the URI instead of leaving the app.
+  final Future<bool> Function(Uri uri)? launchLink;
 
   @override
   State<PlanScreen> createState() => _PlanScreenState();
@@ -75,8 +95,25 @@ class _PlanScreenState extends State<PlanScreen> {
     'PayPal (where available)',
   ];
 
+  /// Owner contact for plan payment (user-confirmed 5 Dec 2026):
+  /// WhatsApp +92 306 7885985 (from his AdSense profile) and the
+  /// UBL account he already uses for GigMailer billing. Shown in
+  /// the Contact & pay block so a buyer can pay by bank transfer
+  /// / SWIFT and send the proof on WhatsApp.
+  static const _ownerWhatsAppDisplay = '+92 306 7885985';
+  static const _ownerWhatsAppIntl = '923067885985';
+  static const _ownerBankName = 'United Bank Limited';
+  static const _ownerAccountTitle = 'MUJAHID SIDDIQUE';
+  static const _ownerIban = 'PK24UNIL0109000385644033';
+  static const _ownerSwift = 'UNILPKKA';
+
   final _codeCtrl = TextEditingController();
   String? _selectedTier = tierSilver;
+  // v0.6.42: the tier the CUSTOMER tapped to see its price.
+  // Separate from [_selectedTier] — that one is the admin's
+  // generate-code tier picker and must not move when a customer
+  // just looks at a price. Null = no tier selected, panel hidden.
+  String? _viewTier;
   bool _codesOpen = false;
   bool _codesBusy = false;
   bool _redeeming = false;
@@ -93,6 +130,14 @@ class _PlanScreenState extends State<PlanScreen> {
         tierGold => 'planTierGold',
         tierPlatinum => 'planTierPlatinum',
         _ => 'planTierSilver',
+      };
+
+  /// Short tier name for the price panel + WhatsApp message
+  /// ("Gold", not the full "Gold — \$10/year · up to 20 members").
+  String _tierNameKey(String tier) => switch (tier) {
+        tierGold => 'planNameGold',
+        tierPlatinum => 'planNamePlatinum',
+        _ => 'planNameSilver',
       };
 
   @override
@@ -173,6 +218,15 @@ class _PlanScreenState extends State<PlanScreen> {
         _currentPlanCard(context, sync, lang.isUrdu),
         const SizedBox(height: 16),
         _tiersCard(t),
+        const SizedBox(height: 16),
+        // v0.6.42: the price panel for the tapped tier (or a hint
+        // until a tier is tapped), then the Contact & pay block.
+        if (_viewTier == null)
+          Text(t('planTapHint'), textAlign: TextAlign.center)
+        else
+          _pricePanelCard(t, tf, isAdmin, sync?.activeCircle?.name),
+        const SizedBox(height: 16),
+        _contactPayCard(t, tf, sync?.activeCircle?.name),
         const SizedBox(height: 16),
         if (isAdmin && sync != null) ...[
           _redeemCard(context, sync, t),
@@ -268,6 +322,12 @@ class _PlanScreenState extends State<PlanScreen> {
   /// The three tiers + prices (v0.6.39). No buy buttons here —
   /// tiers are unlocked with an activation code, not with Play
   /// Billing (the Family plan above keeps the Play Billing path).
+  ///
+  /// v0.6.42: every tier row is tappable (full-row InkWell) —
+  /// tapping one selects it and shows its price panel below.
+  /// The text wraps inside the card (Expanded + softWrap): the
+  /// Platinum row used to run outside its box on a narrow phone
+  /// because the row was a plain Row with no wrapping.
   Widget _tiersCard(String Function(String) t) {
     return Card(
       child: Padding(
@@ -280,24 +340,313 @@ class _PlanScreenState extends State<PlanScreen> {
                     fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             // v0.6.40: each tier gets its own sunset colour.
-            Row(children: [
-              Icon(Icons.star, color: AppColors.tierColor(tierSilver)),
-              const SizedBox(width: 8),
-              Text(t('planTierSilver')),
-            ]),
-            Row(children: [
-              Icon(Icons.star, color: AppColors.tierColor(tierGold)),
-              const SizedBox(width: 8),
-              Text(t('planTierGold')),
-            ]),
-            Row(children: [
-              Icon(Icons.star, color: AppColors.tierColor(tierPlatinum)),
-              const SizedBox(width: 8),
-              Text(t('planTierPlatinum')),
-            ]),
+            _tierRow(tierSilver, t),
+            _tierRow(tierGold, t),
+            _tierRow(tierPlatinum, t),
           ],
         ),
       ),
+    );
+  }
+
+  /// One tappable tier row. Selected = that tier's sunset colour
+  /// border + light tint + checkmark.
+  Widget _tierRow(String tier, String Function(String) t) {
+    final selected = _viewTier == tier;
+    final color = AppColors.tierColor(tier);
+    return InkWell(
+      onTap: () => setState(() => _viewTier = tier),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? color : Colors.transparent,
+            width: 2,
+          ),
+          color: selected ? color.withValues(alpha: 0.12) : null,
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.star, color: color),
+            const SizedBox(width: 8),
+            Expanded(child: Text(t(_tierKey(tier)), softWrap: true)),
+            if (selected) ...[
+              const SizedBox(width: 8),
+              Icon(Icons.check_circle, color: color),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Price panel for the tapped tier (v0.6.42): the price BIG,
+  /// the member cap, one short how-to-pay line, and the "I want
+  /// this plan" button that opens WhatsApp to the owner with the
+  /// plan message prefilled. The redeem card stays admin-only —
+  /// a non-admin viewer is told only the circle head can redeem
+  /// the code.
+  Widget _pricePanelCard(
+    String Function(String) t,
+    String Function(String, [Map<String, Object>]) tf,
+    bool isAdmin,
+    String? circleName,
+  ) {
+    final tier = _viewTier!;
+    final price = tierPriceUsd(tier);
+    final cap = tierMemberCap(tier);
+    final color = AppColors.tierColor(tier);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(t(_tierNameKey(tier)),
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: color)),
+            const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text('\$$price',
+                    style: const TextStyle(
+                        fontSize: 32, fontWeight: FontWeight.bold)),
+                const SizedBox(width: 6),
+                Text(t('planPerYear'),
+                    style: const TextStyle(fontSize: 16)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(tf('planMembersUpTo', {'count': cap.toString()})),
+            const SizedBox(height: 8),
+            Text(t('planHowToPay')),
+            if (!isAdmin) ...[
+              const SizedBox(height: 8),
+              Text(t('planAdminOnlyRedeem'),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+            ],
+            const SizedBox(height: 12),
+            SunsetButton(
+              onPressed: () =>
+                  _wantThisPlan(t, tf, tier, price, cap, circleName),
+              child: Text(t('planWantThis')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// "I want this plan": WhatsApp to the owner with the plan
+  /// message prefilled (plan + price/year + member cap + circle
+  /// name when there is one). If the link cannot be opened
+  /// (WhatsApp not installed / launch fails), fall back to
+  /// copy-to-clipboard + a SnackBar — the customer still ends up
+  /// with the exact message text in hand.
+  Future<void> _wantThisPlan(
+    String Function(String) t,
+    String Function(String, [Map<String, Object>]) tf,
+    String tier,
+    int price,
+    int cap,
+    String? circleName,
+  ) async {
+    final message = _wantMessage(
+      tf,
+      t(_tierNameKey(tier)),
+      price,
+      cap,
+      circleName,
+    );
+    final uri = Uri.parse(
+      'https://wa.me/$_ownerWhatsAppIntl?text=${Uri.encodeComponent(message)}',
+    );
+    final opened = await _openLink(uri);
+    if (opened) return;
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    await Clipboard.setData(ClipboardData(text: message));
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(content: Text(t('planMessageCopied'))),
+    );
+  }
+
+  /// The ready-made message for the owner: plan name, price per
+  /// year, member cap — plus the circle name when it is at hand,
+  /// so the owner knows which circle the code is for.
+  /// [tierName] is the localized short name ("Gold"), not the
+  /// full tier line (which already carries price + cap).
+  String _wantMessage(
+    String Function(String, [Map<String, Object>]) tf,
+    String tierName,
+    int price,
+    int cap,
+    String? circleName,
+  ) {
+    final args = <String, Object>{
+      'tier': tierName,
+      'price': '\$$price',
+      'cap': cap.toString(),
+    };
+    if (circleName == null) {
+      return tf('planWantMessage', args);
+    }
+    return tf('planWantMessageCircle', {...args, 'circle': circleName});
+  }
+
+  /// Contact & pay block (v0.6.42, user order 5 Dec 2026): the
+  /// owner's WhatsApp number (tappable — opens a chat; with the
+  /// selected plan's message prefilled when a tier is tapped)
+  /// and the UBL bank details for bank-transfer / SWIFT payment
+  /// (each row tap-to-copy). The Pakistan methods list below
+  /// stays exactly as it is — this block is an addition.
+  Widget _contactPayCard(
+    String Function(String) t,
+    String Function(String, [Map<String, Object>]) tf,
+    String? circleName,
+  ) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(t('planContactTitle'),
+                style: const TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            InkWell(
+              onTap: () => _openWhatsApp(t, tf, circleName),
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.chat, color: Colors.green),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(_ownerWhatsAppDisplay,
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold)),
+                          Text(t('planWhatsAppChat')),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.open_in_new),
+                  ],
+                ),
+              ),
+            ),
+            const Divider(),
+            Text(t('planBankTitle'),
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            _copyRow(t('planBank'), _ownerBankName),
+            _copyRow(t('planAccountTitle'), _ownerAccountTitle),
+            _copyRow('IBAN', _ownerIban),
+            _copyRow('SWIFT', _ownerSwift),
+            const SizedBox(height: 8),
+            Text(t('planBankNote')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// One bank-detail row: label + value + copy icon. Tapping
+  /// the row or the icon copies the value and confirms it.
+  Widget _copyRow(String label, String value) {
+    return InkWell(
+      onTap: () => _copyText(value),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            SizedBox(width: 110, child: Text(label)),
+            Expanded(
+              child: Text(value,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            const Icon(Icons.copy, size: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// WhatsApp chat to the owner. When a tier is selected the
+  /// plan message is prefilled; otherwise a plain chat opens.
+  Future<void> _openWhatsApp(
+    String Function(String) t,
+    String Function(String, [Map<String, Object>]) tf,
+    String? circleName,
+  ) async {
+    final tier = _viewTier;
+    final String? message = tier == null
+        ? null
+        : _wantMessage(
+            tf,
+            t(_tierNameKey(tier)),
+            tierPriceUsd(tier),
+            tierMemberCap(tier),
+            circleName,
+          );
+    final uri = message == null
+        ? Uri.parse('https://wa.me/$_ownerWhatsAppIntl')
+        : Uri.parse(
+            'https://wa.me/$_ownerWhatsAppIntl?text=${Uri.encodeComponent(message)}',
+          );
+    final opened = await _openLink(uri);
+    if (opened || !mounted) return;
+    // Same fallback as "I want this plan": copy the message so
+    // the customer still has it (or just the number, when no
+    // tier is selected).
+    final messenger = ScaffoldMessenger.of(context);
+    await Clipboard.setData(
+      ClipboardData(text: message ?? _ownerWhatsAppDisplay),
+    );
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          t(message == null ? 'planCopied' : 'planMessageCopied'),
+        ),
+      ),
+    );
+  }
+
+  /// Open a link externally (url_launcher), or the injected fake
+  /// in tests. Never throws — false means "could not open".
+  Future<bool> _openLink(Uri uri) async {
+    final override = widget.launchLink;
+    try {
+      if (override != null) return await override(uri);
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Copy [text] to the clipboard and confirm with a SnackBar.
+  Future<void> _copyText(String text) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final isUrdu = context.read<LanguageService>().isUrdu;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(content: Text(tr(isUrdu, 'planCopied'))),
     );
   }
 
