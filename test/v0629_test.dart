@@ -7,7 +7,7 @@
 // nothing. The new flow is a member list: tap a name, call them;
 // the Group call row is the conference picker. The chat input
 // is WhatsApp-style now: attach sits INSIDE the round text box,
-// mic while the box is empty (hold to record, release to send),
+// mic while the box is empty (tap to record, tap Send to stop + send),
 // send circle once text is typed.
 import 'package:apnacircle/core/voice_message.dart';
 import 'office_hours_test_helper.dart';
@@ -104,8 +104,7 @@ void main() {
     Future<void> openChat(WidgetTester tester) async {
       await pumpHome(tester);
       await tester.tap(find.text('Chat'));
-      // Let the SOS FAB finish its exit animation — while it is
-      // animating out it still covers the input row.
+      // Let the tab switch animation finish.
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
     }
@@ -125,18 +124,19 @@ void main() {
     testWidgets('mic shows while the box is empty; send shows '
         'after typing', (tester) async {
       await openChat(tester);
-      expect(find.byIcon(Icons.mic_none), findsOneWidget);
+      expect(find.byIcon(Icons.mic), findsOneWidget);
+      expect(find.byIcon(Icons.mic_none), findsNothing);
       expect(find.byIcon(Icons.send), findsNothing);
       await tester.enterText(find.byType(TextField), 'hello');
       await tester.pump();
       expect(find.byIcon(Icons.send), findsOneWidget);
-      expect(find.byIcon(Icons.mic_none), findsNothing);
+      expect(find.byIcon(Icons.mic), findsNothing);
     });
 
-    testWidgets('holding the mic in demo mode refuses plainly',
+    testWidgets('tapping the mic in demo mode refuses plainly',
         (tester) async {
       await openChat(tester);
-      await tester.longPress(find.byIcon(Icons.mic_none));
+      await tester.tap(find.byIcon(Icons.mic));
       await tester.pump();
       expect(
         find.text(
