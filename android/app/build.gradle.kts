@@ -67,9 +67,36 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // v0.6.43 (6 Dec 2026): CI signs the release with the
+            // dedicated upload keystore when its path/passwords
+            // are in the environment (APNACIRCLE_KEYSTORE_PATH,
+            // APNACIRCLE_KEYSTORE_PASSWORD, APNACIRCLE_KEY_ALIAS,
+            // APNACIRCLE_KEY_PASSWORD — set from GitHub secrets
+            // in CI; see .github/workflows/build-apk.yml). Without
+            // them the build falls back to the debug keys, exactly
+            // as before — a debug-signed AAB is single-use on Play
+            // (the runner generates a fresh debug key every run),
+            // so the Play upload MUST use the keystore-signed AAB.
+            val keystorePath = System.getenv("APNACIRCLE_KEYSTORE_PATH")
+            val keystorePassword =
+                System.getenv("APNACIRCLE_KEYSTORE_PASSWORD")
+            val keyAlias = System.getenv("APNACIRCLE_KEY_ALIAS")
+            val keyPassword = System.getenv("APNACIRCLE_KEY_PASSWORD")
+            if (keystorePath != null &&
+                keystorePassword != null &&
+                keyAlias != null &&
+                keyPassword != null
+            ) {
+                signingConfigs.getByName("release").apply {
+                    storeFile = file(keystorePath)
+                    storePassword = keystorePassword
+                    this.keyAlias = keyAlias
+                    this.keyPassword = keyPassword
+                }
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 }
