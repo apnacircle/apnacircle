@@ -540,6 +540,8 @@ const Map<String, String> enStrings = {
   'scr_homeEventLowBattery': 'Low battery on {name}\'s phone',
   'scr_homeEventPhoneOff': '{name}\'s phone was switched off',
   'scr_homeEventOther': 'Alert from {name}: {type}',
+  'scr_homeStopBell': 'Stop bell',
+  'scr_alertsBellRinging': 'Alert bell is ringing',
   'scr_homeSmsLocation': 'Location by SMS from {name} — {time}',
   'scr_homeNoInternetSmsTitle': 'No internet — use SMS for location?',
   'scr_homeNoInternetSmsBody': 'Your phone has no data right now, so your live location cannot reach your family. ApnaCircle can send your GPS location to your PARENT\'s number by SMS instead — at most once every 15 minutes, only when you moved. SMS needs mobile signal and uses your SMS balance. No SMS is ever sent to anyone except your parent.',
