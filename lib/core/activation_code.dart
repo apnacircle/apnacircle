@@ -71,6 +71,43 @@ int tierPriceUsd(String? tier) {
   }
 }
 
+/// Google Play Billing product id for a tier (v0.6.43) — the
+/// exact id that must exist in Play Console as a yearly
+/// subscription. Unknown / missing tier = null (no product).
+String? tierProductId(String? tier) {
+  switch (tier) {
+    case tierSilver:
+      return AppConstants.billingSilverProductId;
+    case tierGold:
+      return AppConstants.billingGoldProductId;
+    case tierPlatinum:
+      return AppConstants.billingPlatinumProductId;
+    default:
+      return null;
+  }
+}
+
+/// Tier for a Google Play Billing product id, or null when it is
+/// not one of the three tier products (e.g. the family product
+/// `apnacircle_family_yearly` is NOT a tier).
+String? productIdTier(String productId) {
+  if (productId == AppConstants.billingSilverProductId) return tierSilver;
+  if (productId == AppConstants.billingGoldProductId) return tierGold;
+  if (productId == AppConstants.billingPlatinumProductId) {
+    return tierPlatinum;
+  }
+  return null;
+}
+
+/// All Play Billing product ids the app queries (v0.6.43): the
+/// family plan plus the three tier subscriptions.
+const Set<String> allBillingProductIds = {
+  AppConstants.billingProductId,
+  AppConstants.billingSilverProductId,
+  AppConstants.billingGoldProductId,
+  AppConstants.billingPlatinumProductId,
+};
+
 /// One year of plan, in milliseconds (365 days).
 const int planDurationMs = AppConstants.planDurationMs;
 
