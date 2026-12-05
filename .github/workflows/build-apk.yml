@@ -1,4 +1,7 @@
-# ApnaCircle — build release APK on GitHub Actions (free runner).
+# ApnaCircle — build release APK + Play AAB on GitHub Actions
+# (free runner). v0.6.43: the same run also builds the Play
+# variant AAB (--dart-define=PLAY_BUILD=true) as artifact
+# `apnacircle-aab-play`; the APK artifact is unchanged.
 # No account/card needed to add this file. To use it:
 #   1. Create a free GitHub repo (github.com/new) — no card needed.
 #   2. Push this project: git init && git add . && git commit -m "ApnaCircle" && git remote add origin <repo-url> && git push -u origin main
@@ -73,4 +76,44 @@ jobs:
         with:
           name: apnacircle-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 90
+      # v0.6.43 (6 Dec 2026): Play Store needs an App Bundle, not
+      # an APK — build the PLAY variant (PLAY_BUILD=true hides
+      # the WhatsApp / bank / methods steering) as a second
+      # artifact. The APK job above is untouched.
+      # SIGNING (v0.6.43): the release is signed with the
+      # dedicated upload keystore when the four ANDROID_KEYSTORE_*
+      # repo secrets exist (see android/app/build.gradle.kts).
+      # Without them Gradle falls back to the debug keys — a
+      # debug-signed AAB is single-use on Play (the runner
+      # generates a fresh debug key every run; v0.6.41 vs v0.6.42
+      # APKs have DIFFERENT certificates, verified 6 Dec 2026),
+      # so the Play upload MUST use the keystore-signed AAB.
+      - name: Restore upload keystore (Play signing)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/apnacircle-upload.keystore
+            echo "APNACIRCLE_KEYSTORE_PATH=/tmp/apnacircle-upload.keystore" >> "$GITHUB_ENV"
+          fi
+      - name: Build AAB (Play)
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # NOTE: export in THIS shell — $GITHUB_ENV only reaches
+          # later steps, and the build runs in this one.
+          if [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            export APNACIRCLE_KEYSTORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+            export APNACIRCLE_KEY_ALIAS="$ANDROID_KEY_ALIAS"
+            export APNACIRCLE_KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
+          fi
+          flutter build appbundle --release --dart-define=PLAY_BUILD=true
+      - name: Upload AAB (Play)
+        uses: actions/upload-artifact@v4
+        with:
+          name: apnacircle-aab-play
+          path: build/app/outputs/bundle/release/app-release.aab
           retention-days: 90
