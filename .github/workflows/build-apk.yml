@@ -7,8 +7,10 @@
 #   2. Push this project: git init && git add . && git commit -m "ApnaCircle" && git remote add origin <repo-url> && git push -u origin main
 #   3. GitHub tab "Actions" -> "Build ApnaCircle APK" -> Run workflow (or it runs on every push).
 #   4. Download the APK from the run's "Artifacts" (apnacircle-apk), valid 90 days.
-# NOTE: release APK here is unsigned/debug-signed by Flutter; for Play Store
-# use `flutter build appbundle --release` with a real keystore (see README).
+# NOTE: the release APK/AAB are signed with the dedicated upload
+# keystore when the four ANDROID_KEYSTORE_* repo secrets exist
+# (see the Restore step below); without them Gradle falls back
+# to debug keys. For Play Store use the AAB artifact.
 name: Build ApnaCircle APK
 
 on:
@@ -69,6 +71,26 @@ jobs:
         run: flutter analyze
       - name: Test
         run: flutter test
+      # v0.6.43 fix (6 Dec 2026, run #734): the keystore MUST be
+      # restored BEFORE the APK build, so the sideload APK is
+      # signed with the same upload key — otherwise it stays
+      # debug-signed and every install needs an uninstall first.
+      # Passwords go to $GITHUB_ENV so both the APK and the AAB
+      # steps below see them.
+      - name: Restore upload keystore (Play signing)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/apnacircle-upload.keystore
+            echo "APNACIRCLE_KEYSTORE_PATH=/tmp/apnacircle-upload.keystore" >> "$GITHUB_ENV"
+            echo "APNACIRCLE_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "APNACIRCLE_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "APNACIRCLE_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+          fi
       - name: Build APK
         run: flutter build apk --release
       - name: Upload APK
@@ -80,7 +102,9 @@ jobs:
       # v0.6.43 (6 Dec 2026): Play Store needs an App Bundle, not
       # an APK — build the PLAY variant (PLAY_BUILD=true hides
       # the WhatsApp / bank / methods steering) as a second
-      # artifact. The APK job above is untouched.
+      # artifact. v0.6.43 fix (run #734): the keystore is now
+      # restored BEFORE the APK build too, so the APK is signed
+      # with the same upload key and installs over older builds.
       # SIGNING (v0.6.43): the release is signed with the
       # dedicated upload keystore when the four ANDROID_KEYSTORE_*
       # repo secrets exist (see android/app/build.gradle.kts).
@@ -89,14 +113,6 @@ jobs:
       # generates a fresh debug key every run; v0.6.41 vs v0.6.42
       # APKs have DIFFERENT certificates, verified 6 Dec 2026),
       # so the Play upload MUST use the keystore-signed AAB.
-      - name: Restore upload keystore (Play signing)
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/apnacircle-upload.keystore
-            echo "APNACIRCLE_KEYSTORE_PATH=/tmp/apnacircle-upload.keystore" >> "$GITHUB_ENV"
-          fi
       - name: Build AAB (Play)
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
