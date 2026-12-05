@@ -56,6 +56,21 @@ int tierMemberCap(String? tier) {
   }
 }
 
+/// Price (USD per year) for a tier: silver 5, gold 10, platinum
+/// 20. Unknown / missing tier = 5 (the Silver price). The Plan
+/// screen shows this next to the cap when a tier is tapped.
+int tierPriceUsd(String? tier) {
+  switch (tier) {
+    case tierGold:
+      return 10;
+    case tierPlatinum:
+      return 20;
+    case tierSilver:
+    default:
+      return 5;
+  }
+}
+
 /// One year of plan, in milliseconds (365 days).
 const int planDurationMs = AppConstants.planDurationMs;
 
