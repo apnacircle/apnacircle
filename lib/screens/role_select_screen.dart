@@ -47,7 +47,7 @@ class RoleSelectScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'ApnaCircle',
+                'GigBlow Circle',
                 textAlign: TextAlign.center,
                 // v0.6.40: sunset purple wordmark.
                 style: TextStyle(
