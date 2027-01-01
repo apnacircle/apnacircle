@@ -34,7 +34,7 @@ class DeviceAdminService {
   static const MethodChannel _channel =
       MethodChannel(AppConstants.deviceAdminChannel);
 
-  /// True when ApnaCircle is currently a device admin.
+  /// True when GigBlow Circle is currently a device admin.
   Future<bool> isAdminActive() async {
     try {
       return await _channel.invokeMethod<bool>('isAdminActive') ?? false;
