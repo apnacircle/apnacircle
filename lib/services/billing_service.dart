@@ -13,10 +13,10 @@ import '../l10n/strings.dart';
 ///
 /// Product ids (see AppConstants — these exact ids must exist in
 /// Play Console before a REAL purchase works):
-/// * Family: `apnacircle_family_yearly`
-/// * Silver: `apnacircle_silver_yearly`
-/// * Gold: `apnacircle_gold_yearly`
-/// * Platinum: `apnacircle_platinum_yearly`
+/// * Family: `gigblow_circle_family_yearly`
+/// * Silver: `gigblow_circle_silver_yearly`
+/// * Gold: `gigblow_circle_gold_yearly`
+/// * Platinum: `gigblow_circle_platinum_yearly`
 ///
 /// The 7-day free trial is a Console-side offer on each product —
 /// the app only launches the store's purchase flow and never
