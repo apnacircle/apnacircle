@@ -3,7 +3,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Parent PIN — the key to EVERYTHING locked in ApnaCircle.
+/// Parent PIN — the key to EVERYTHING locked in GigBlow Circle.
 ///
 /// * Alerts on/off, Location Lock, App Lock add/remove, plan change:
 ///   all require this PIN, and only the PARENT can change them.
