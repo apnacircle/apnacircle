@@ -6,7 +6,7 @@ import 'package:apnacircle/services/sync_service.dart';
 
 /// Test double for OfficeHoursService (v0.6.37).
 ///
-/// Home / Chat / Circle screens (and ApnaCircleApp itself) now
+/// Home / Chat / Circle screens (and GigBlowCircleApp itself) now
 /// watch OfficeHoursService, so widget tests that pump those
 /// screens must provide it. This builds a REAL service wired to
 /// an empty office stream and a never-firing ticker — no Firebase,
