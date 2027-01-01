@@ -35,7 +35,7 @@ import 'services/voice_message_service.dart';
 import 'widgets/join_request_overlay.dart';
 import 'widgets/office_consent_overlay.dart';
 
-/// ApnaCircle entry point.
+/// GigBlow Circle entry point.
 ///
 /// First run flow: LanguageSelect -> Auth (sign in / demo) ->
 /// PinSetup (parent) -> Setup (one-time guided permissions) ->
@@ -163,7 +163,7 @@ Future<void> main() async {
         Provider.value(value: deviceAdmin),
         ChangeNotifierProvider.value(value: setup),
       ],
-      child: const ApnaCircleApp(),
+      child: const GigBlowCircleApp(),
     ),
   );
 
@@ -215,14 +215,14 @@ Future<void> _runPostFrameStartup({
   unawaited(billing.initialize());
 }
 
-class ApnaCircleApp extends StatelessWidget {
-  const ApnaCircleApp({super.key});
+class GigBlowCircleApp extends StatelessWidget {
+  const GigBlowCircleApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageService>();
     return MaterialApp(
-      title: 'ApnaCircle',
+      title: 'GigBlow Circle',
       debugShowCheckedModeBanner: false,
       locale: lang.locale,
       supportedLocales: const [Locale('en'), Locale('ur')],
@@ -232,7 +232,7 @@ class ApnaCircleApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       // Urdu = RTL. Flutter flips layout automatically for Locale('ur').
-      theme: ApnaCircleTheme.light,
+      theme: GigBlowCircleTheme.light,
       // v0.6.34 (fault #9): the global join-request overlay sits
       // above the navigator, so a pending request surfaces with
       // working Allow / Deny wherever the parent is in the app —
