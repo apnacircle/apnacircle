@@ -32,7 +32,7 @@ class FirebaseConfig {
   static const String messagingSenderId = 'YOUR_FCM_SENDER_ID';
 
   /// Real project (created 22 Nov 2026 ~22:09 PKT, Spark free,
-  /// Analytics OFF, Android app com.apnacircle.app).
+  /// Analytics OFF, Android app com.gigblow.circle).
   static const String projectId = 'apnacircle-22ef3';
 
   /// Realtime Database URL (asia-southeast1). Hard-coded because
