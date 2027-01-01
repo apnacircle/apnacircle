@@ -29,9 +29,15 @@ void main() {
 
   const nowMs = 1795000000000; // fixed "now" for expiry math.
 
+  // Default expiry is 30 days from REAL now (not the fixed nowMs):
+  // FamilyService.memberCap reads the real clock, so a fixed-date
+  // expiry turned into a time bomb once the calendar passed it
+  // (failed 1 Jan 2027). Still > nowMs, so the fixed-now checks
+  // below keep passing.
   CirclePlan plan(String tier, {int? expiresAtMs}) => CirclePlan(
         tier: tier,
-        expiresAtMs: expiresAtMs ?? nowMs + 30 * 24 * 60 * 60 * 1000,
+        expiresAtMs: expiresAtMs ??
+            DateTime.now().millisecondsSinceEpoch + 30 * 24 * 60 * 60 * 1000,
         code: 'ABCDEFGHJKMN',
         redeemedBy: 'u1',
         redeemedAtMs: nowMs,
