@@ -108,7 +108,7 @@ void main() {
             ChangeNotifierProvider.value(value: joinRequests),
           ],
           child: MaterialApp(
-            // Same wiring as ApnaCircleApp in main.dart.
+            // Same wiring as GigBlowCircleApp in main.dart.
             builder: (context, child) => JoinRequestOverlay(
               child: child ?? const SizedBox.shrink(),
             ),
@@ -328,7 +328,7 @@ void main() {
     });
   });
 
-  group('ApnaCircleApp wiring', () {
+  group('GigBlowCircleApp wiring', () {
     testWidgets('the overlay sits above AppRoot', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final lang = LanguageService();
@@ -354,14 +354,14 @@ void main() {
             ChangeNotifierProvider.value(value: auth),
             ChangeNotifierProvider.value(value: sync),
             ChangeNotifierProvider.value(value: family),
-            // v0.6.37: ApnaCircleApp watches OfficeHoursService
+            // v0.6.37: GigBlowCircleApp watches OfficeHoursService
             // (the app always provides it).
             ChangeNotifierProvider.value(
               value: testOfficeHours(sync: sync, family: family),
             ),
             ChangeNotifierProvider.value(value: setup),
           ],
-          child: const ApnaCircleApp(),
+          child: const GigBlowCircleApp(),
         ),
       );
       await tester.pump();
