@@ -1,4 +1,4 @@
-/// ApnaCircle — single source of truth for product decisions
+/// GigBlow Circle — single source of truth for product decisions
 /// made by Mujahid (21 Nov 2026). Change these only on his order.
 class AppConstants {
   AppConstants._();
@@ -29,7 +29,7 @@ class AppConstants {
   /// The product must exist in Play Console before a REAL purchase
   /// works — until then the store reports "product not found" and
   /// the Plan screen says so honestly, never faking a charge.
-  static const String billingProductId = 'apnacircle_family_yearly';
+  static const String billingProductId = 'gigblow_circle_family_yearly';
 
   /// Google Play Billing product ids for the tiered per-circle
   /// plans (v0.6.43, user order 6 Dec 2026 — "dono tareeqe se
@@ -38,10 +38,10 @@ class AppConstants {
   /// free-trial offer, before a REAL tier purchase works. The
   /// app only launches the store's purchase flow — the trial
   /// itself is a Console-side offer, never invented in code.
-  static const String billingSilverProductId = 'apnacircle_silver_yearly';
-  static const String billingGoldProductId = 'apnacircle_gold_yearly';
+  static const String billingSilverProductId = 'gigblow_circle_silver_yearly';
+  static const String billingGoldProductId = 'gigblow_circle_gold_yearly';
   static const String billingPlatinumProductId =
-      'apnacircle_platinum_yearly';
+      'gigblow_circle_platinum_yearly';
 
   /// Demo PIN for the web demo only. The real app forces the parent
   /// to set their own PIN on first run (PinService) — no default PIN.
@@ -66,11 +66,11 @@ class AppConstants {
   static const String emergencyNumberPk = '1122';
 
   /// Method-channel names (must match MainActivity.kt exactly).
-  static const String callChannel = 'apnacircle/calls';
-  static const String appLockChannel = 'apnacircle/applock';
-  static const String smsChannel = 'apnacircle/sms';
-  static const String deviceChannel = 'apnacircle/device';
-  static const String deviceAdminChannel = 'apnacircle/deviceadmin';
-  static const String simChannel = 'apnacircle/sim';
-  static const String deviceOwnerChannel = 'apnacircle/deviceowner';
+  static const String callChannel = 'com.gigblow.circle/calls';
+  static const String appLockChannel = 'com.gigblow.circle/applock';
+  static const String smsChannel = 'com.gigblow.circle/sms';
+  static const String deviceChannel = 'com.gigblow.circle/device';
+  static const String deviceAdminChannel = 'com.gigblow.circle/deviceadmin';
+  static const String simChannel = 'com.gigblow.circle/sim';
+  static const String deviceOwnerChannel = 'com.gigblow.circle/deviceowner';
 }
