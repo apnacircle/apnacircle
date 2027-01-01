@@ -81,8 +81,8 @@ const bool kPlayBuild = bool.fromEnvironment(
 /// * PLAY build (`--dart-define=PLAY_BUILD=true`): the tiers
 ///   are sold ONLY through Google Play Billing — tapping a tier
 ///   offers "Subscribe via Google Play" for that tier's product
-///   (`apnacircle_silver_yearly` / `apnacircle_gold_yearly` /
-///   `apnacircle_platinum_yearly`, each a yearly subscription
+///   (`gigblow_circle_silver_yearly` / `gigblow_circle_gold_yearly` /
+///   `gigblow_circle_platinum_yearly`, each a yearly subscription
 ///   with a 7-day free-trial offer in Play Console). The
 ///   WhatsApp button, the Contact & pay block and the
 ///   payment-methods list are HIDDEN in the Play build — they
