@@ -15,7 +15,7 @@ if (file("google-services.json").exists()) {
 }
 
 android {
-    namespace = "com.apnacircle.app"
+    namespace = "com.gigblow.circle"
     // compileSdk 36 (raised from 35 in v0.6.25, 27 Nov 2026):
     // the v0.6.23 media packages pulled androidx.core 1.18.0 /
     // activity 1.12.4, whose AAR metadata REQUIRES compileSdk
@@ -40,7 +40,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.apnacircle.app"
+        applicationId = "com.gigblow.circle"
         // minSdk 24 = Android 7.0 (raised from 21 on 22 Nov 2026).
         // Flutter 3.35's Gradle plugin FAILS the build when minSdk < 23
         // and warns below 24, so Android 5.0/6.0 are no longer supported.
@@ -69,19 +69,19 @@ android {
         release {
             // v0.6.43 (6 Dec 2026): CI signs the release with the
             // dedicated upload keystore when its path/passwords
-            // are in the environment (APNACIRCLE_KEYSTORE_PATH,
-            // APNACIRCLE_KEYSTORE_PASSWORD, APNACIRCLE_KEY_ALIAS,
-            // APNACIRCLE_KEY_PASSWORD — set from GitHub secrets
+            // are in the environment (GIGBLOW_CIRCLE_KEYSTORE_PATH,
+            // GIGBLOW_CIRCLE_KEYSTORE_PASSWORD, GIGBLOW_CIRCLE_KEY_ALIAS,
+            // GIGBLOW_CIRCLE_KEY_PASSWORD — set from GitHub secrets
             // in CI; see .github/workflows/build-apk.yml). Without
             // them the build falls back to the debug keys, exactly
             // as before — a debug-signed AAB is single-use on Play
             // (the runner generates a fresh debug key every run),
             // so the Play upload MUST use the keystore-signed AAB.
-            val keystorePath = System.getenv("APNACIRCLE_KEYSTORE_PATH")
+            val keystorePath = System.getenv("GIGBLOW_CIRCLE_KEYSTORE_PATH")
             val keystorePassword =
-                System.getenv("APNACIRCLE_KEYSTORE_PASSWORD")
-            val keyAlias = System.getenv("APNACIRCLE_KEY_ALIAS")
-            val keyPassword = System.getenv("APNACIRCLE_KEY_PASSWORD")
+                System.getenv("GIGBLOW_CIRCLE_KEYSTORE_PASSWORD")
+            val keyAlias = System.getenv("GIGBLOW_CIRCLE_KEY_ALIAS")
+            val keyPassword = System.getenv("GIGBLOW_CIRCLE_KEY_PASSWORD")
             if (keystorePath != null &&
                 keystorePassword != null &&
                 keyAlias != null &&
