@@ -58,7 +58,7 @@ void main() {
         lat: 31.5204,
         lon: 74.3587,
       );
-      expect(body, startsWith('APNACIRCLE SOS:'));
+      expect(body, startsWith('GIGBLOW CIRCLE SOS:'));
       expect(body, contains('Mehvish'));
       expect(body, contains('https://maps.google.com/?q=31.5204,74.3587'));
     });
