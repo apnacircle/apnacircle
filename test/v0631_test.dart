@@ -241,7 +241,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
-      expect(find.text('Sign in — ApnaCircle'), findsOneWidget);
+      expect(find.text('Sign in — GigBlow Circle'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pump();
       await tester.pump();
