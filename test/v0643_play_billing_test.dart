@@ -3,8 +3,8 @@
 // karein" — both payment routes complete.
 //
 // Play route: the three tiers are Google Play subscriptions
-// (apnacircle_silver_yearly / apnacircle_gold_yearly /
-// apnacircle_platinum_yearly). A confirmed purchase grants that
+// (gigblow_circle_silver_yearly / gigblow_circle_gold_yearly /
+// gigblow_circle_platinum_yearly). A confirmed purchase grants that
 // tier to the active circle for 1 year (local record, same
 // honesty as the family flag — no server receipt check yet),
 // and the member cap on this phone moves to the tier's cap.
@@ -124,18 +124,18 @@ class _FakeStore implements InAppPurchase {
 void main() {
   group('v0.6.43 — tier product ids (pure)', () {
     test('tierProductId maps the three tiers, null otherwise', () {
-      expect(tierProductId(tierSilver), 'apnacircle_silver_yearly');
-      expect(tierProductId(tierGold), 'apnacircle_gold_yearly');
-      expect(tierProductId(tierPlatinum), 'apnacircle_platinum_yearly');
+      expect(tierProductId(tierSilver), 'gigblow_circle_silver_yearly');
+      expect(tierProductId(tierGold), 'gigblow_circle_gold_yearly');
+      expect(tierProductId(tierPlatinum), 'gigblow_circle_platinum_yearly');
       expect(tierProductId(null), isNull);
       expect(tierProductId('bogus'), isNull);
     });
 
     test('productIdTier is the inverse; family product is not a tier',
         () {
-      expect(productIdTier('apnacircle_silver_yearly'), tierSilver);
-      expect(productIdTier('apnacircle_gold_yearly'), tierGold);
-      expect(productIdTier('apnacircle_platinum_yearly'), tierPlatinum);
+      expect(productIdTier('gigblow_circle_silver_yearly'), tierSilver);
+      expect(productIdTier('gigblow_circle_gold_yearly'), tierGold);
+      expect(productIdTier('gigblow_circle_platinum_yearly'), tierPlatinum);
       expect(productIdTier(AppConstants.billingProductId), isNull);
       expect(productIdTier('bogus'), isNull);
     });
@@ -146,9 +146,9 @@ void main() {
         allBillingProductIds,
         containsAll([
           AppConstants.billingProductId,
-          'apnacircle_silver_yearly',
-          'apnacircle_gold_yearly',
-          'apnacircle_platinum_yearly',
+          'gigblow_circle_silver_yearly',
+          'gigblow_circle_gold_yearly',
+          'gigblow_circle_platinum_yearly',
         ]),
       );
     });
@@ -168,11 +168,11 @@ void main() {
       expect(billing.status, BillingStatus.ready);
       expect(billing.product?.id, AppConstants.billingProductId);
       expect(billing.tierProduct(tierSilver)?.id,
-          'apnacircle_silver_yearly');
-      expect(billing.tierProduct(tierGold)?.id, 'apnacircle_gold_yearly');
+          'gigblow_circle_silver_yearly');
+      expect(billing.tierProduct(tierGold)?.id, 'gigblow_circle_gold_yearly');
       expect(
         billing.tierProduct(tierPlatinum)?.id,
-        'apnacircle_platinum_yearly',
+        'gigblow_circle_platinum_yearly',
       );
     });
 
@@ -198,7 +198,7 @@ void main() {
       await billing.initialize();
 
       final started = await billing.buySubscription(
-        productId: 'apnacircle_gold_yearly',
+        productId: 'gigblow_circle_gold_yearly',
         circleId: 'c1',
       );
       expect(started, isTrue);
@@ -207,7 +207,7 @@ void main() {
 
       // The store confirms the purchase on its stream.
       store.purchaseEvents.add(
-        [store.purchase('apnacircle_gold_yearly', PurchaseStatus.purchased)],
+        [store.purchase('gigblow_circle_gold_yearly', PurchaseStatus.purchased)],
       );
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
@@ -226,11 +226,11 @@ void main() {
       final billing = BillingService(store: store);
       await billing.initialize();
       await billing.buySubscription(
-        productId: 'apnacircle_silver_yearly',
+        productId: 'gigblow_circle_silver_yearly',
         circleId: 'c1',
       );
       store.purchaseEvents.add(
-        [store.purchase('apnacircle_silver_yearly', PurchaseStatus.purchased)],
+        [store.purchase('gigblow_circle_silver_yearly', PurchaseStatus.purchased)],
       );
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
@@ -259,7 +259,7 @@ void main() {
       final billing = serviceWith({AppConstants.billingProductId});
       await billing.initialize();
       final started = await billing.buySubscription(
-        productId: 'apnacircle_gold_yearly',
+        productId: 'gigblow_circle_gold_yearly',
         circleId: 'c1',
       );
       expect(started, isFalse);
@@ -290,7 +290,7 @@ void main() {
       final billing = BillingService(store: store);
       await billing.initialize();
       store.purchaseEvents.add(
-        [store.purchase('apnacircle_gold_yearly', PurchaseStatus.pending)],
+        [store.purchase('gigblow_circle_gold_yearly', PurchaseStatus.pending)],
       );
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
@@ -304,13 +304,13 @@ void main() {
       final billing = BillingService(store: store);
       await billing.initialize();
       await billing.buySubscription(
-        productId: 'apnacircle_platinum_yearly',
+        productId: 'gigblow_circle_platinum_yearly',
         circleId: 'c1',
       );
       store.purchaseEvents.add(
         [
           store.purchase(
-            'apnacircle_platinum_yearly',
+            'gigblow_circle_platinum_yearly',
             PurchaseStatus.purchased,
           ),
         ],
@@ -339,11 +339,11 @@ void main() {
       final billing = BillingService(store: store);
       await billing.initialize();
       await billing.buySubscription(
-        productId: 'apnacircle_gold_yearly',
+        productId: 'gigblow_circle_gold_yearly',
         circleId: circleId,
       );
       store.purchaseEvents.add(
-        [store.purchase('apnacircle_gold_yearly', PurchaseStatus.purchased)],
+        [store.purchase('gigblow_circle_gold_yearly', PurchaseStatus.purchased)],
       );
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
@@ -548,11 +548,11 @@ void main() {
       expect(store.bought, hasLength(1));
       expect(
         store.bought.single.productDetails.id,
-        'apnacircle_gold_yearly',
+        'gigblow_circle_gold_yearly',
       );
 
       store.purchaseEvents.add(
-        [store.purchase('apnacircle_gold_yearly', PurchaseStatus.purchased)],
+        [store.purchase('gigblow_circle_gold_yearly', PurchaseStatus.purchased)],
       );
       await tester.pumpAndSettle();
 
