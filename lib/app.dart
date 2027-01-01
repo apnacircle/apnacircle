@@ -77,7 +77,7 @@ class AppRoot extends StatelessWidget {
   }
 }
 
-class ApnaCircleTheme {
+class GigBlowCircleTheme {
   static ThemeData get light => ThemeData(
         useMaterial3: true,
         // v0.6.40 Bold Sunset: the old single green seed
