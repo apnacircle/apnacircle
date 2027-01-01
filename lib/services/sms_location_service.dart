@@ -43,7 +43,7 @@ class SmsLocation {
 ///   [ensureSmsPermission] + the dialog in HomeMapScreen).
 /// * SMS body format (short, parseable, no personal data beyond
 ///   the location itself):
-///   `APNACIRCLE LOC:<lat>,<lon>,<epochMillis>`
+///   `GIGBLOW CIRCLE LOC:<lat>,<lon>,<epochMillis>`
 ///
 /// Honest limits (also in README):
 /// * No live tracking without ANY channel — SMS is a 15-minute
@@ -58,7 +58,12 @@ class SmsLocationService {
 
   /// SMS body prefix — the parent's phone only acts on messages
   /// starting with this (other SMS are never touched).
-  static const String smsPrefix = 'APNACIRCLE LOC:';
+  static const String smsPrefix = 'GIGBLOW CIRCLE LOC:';
+
+  /// Pre-rename prefix (app was ApnaCircle until v0.6.44). Still
+  /// accepted when PARSING so a family phone still on the old app
+  /// keeps working during the transition; never sent any more.
+  static const String legacySmsPrefix = 'APNACIRCLE LOC:';
 
   /// At most one SMS location per 15 minutes while offline.
   static const Duration offlineSmsInterval = Duration(minutes: 15);
@@ -76,8 +81,13 @@ class SmsLocationService {
   /// Parse an SMS body. Returns null when it is not our format
   /// (wrong prefix, bad numbers, impossible coordinates).
   static SmsLocation? parseSms(String body, {String from = ''}) {
-    if (!body.startsWith(smsPrefix)) return null;
-    final parts = body.substring(smsPrefix.length).split(',');
+    final prefix = body.startsWith(smsPrefix)
+        ? smsPrefix
+        : body.startsWith(legacySmsPrefix)
+            ? legacySmsPrefix
+            : null;
+    if (prefix == null) return null;
+    final parts = body.substring(prefix.length).split(',');
     if (parts.length != 3) return null;
     final lat = double.tryParse(parts[0].trim());
     final lon = double.tryParse(parts[1].trim());
@@ -146,7 +156,7 @@ class SmsLocationService {
       });
       return ok ?? false;
     } on PlatformException catch (e) {
-      debugPrint('ApnaCircle: sendSms failed ($e)');
+      debugPrint('GigBlow Circle: sendSms failed ($e)');
       return false;
     } on MissingPluginException {
       return false;
@@ -201,7 +211,7 @@ class SmsLocationService {
       }
       return out;
     } on PlatformException catch (e) {
-      debugPrint('ApnaCircle: fetchPendingSms failed ($e)');
+      debugPrint('GigBlow Circle: fetchPendingSms failed ($e)');
       return const [];
     } on MissingPluginException {
       return const [];
