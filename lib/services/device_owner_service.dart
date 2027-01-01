@@ -51,7 +51,7 @@ class DeviceOwnerService {
   /// The admin receiver component, flattened as the provisioning
   /// wizard expects it: "<package>/<fully-qualified receiver>".
   static const String adminComponentName =
-      'com.apnacircle.app/com.apnacircle.app.ApnaCircleDeviceAdminReceiver';
+      'com.gigblow.circle/com.gigblow.circle.GigBlowCircleDeviceAdminReceiver';
 
   /// SharedPreferences key for the cached protection level (read by
   /// the background task, which cannot call the platform channels).
@@ -72,7 +72,7 @@ class DeviceOwnerService {
   }) {
     final payload = <String, Object>{
       'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_NAME':
-          'com.apnacircle.app',
+          'com.gigblow.circle',
       'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME':
           adminComponentName,
       'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION':
