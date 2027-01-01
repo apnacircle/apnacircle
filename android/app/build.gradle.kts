@@ -10,7 +10,34 @@ plugins {
 // it exists on machines where the console project was set up, and
 // is injected as a CI secret on the GitHub runner. Without the
 // file the app builds fine and runs in local demo mode.
-if (file("google-services.json").exists()) {
+// v0.6.44 rename: the CI secret may still hold the pre-rename
+// config (only com.apnacircle.app); ensure the com.gigblow.circle
+// client exists before the plugin reads the file. No-op once the
+// secret is updated.
+val gsFile = file("google-services.json")
+if (gsFile.exists()) {
+    val gsText = gsFile.readText()
+    if (!gsText.contains("com.gigblow.circle")) {
+        val root = groovy.json.JsonSlurper().parseText(gsText)
+            as MutableMap<String, Any?>
+        val clients = root["client"] as MutableList<Any?>
+        if (clients.isNotEmpty()) {
+            val copy = groovy.json.JsonSlurper().parseText(
+                groovy.json.JsonOutput.toJson(clients[0])
+            ) as MutableMap<String, Any?>
+            val clientInfo = copy["client_info"] as MutableMap<String, Any?>
+            clientInfo["mobilesdk_app_id"] =
+                "1:685026091550:android:e5c90cd1237c6b3792040f"
+            (clientInfo["android_client_info"] as MutableMap<String, Any?>)["package_name"] =
+                "com.gigblow.circle"
+            clients.add(copy)
+            gsFile.writeText(
+                groovy.json.JsonOutput.prettyPrint(
+                    groovy.json.JsonOutput.toJson(root)
+                )
+            )
+        }
+    }
     apply(plugin = "com.google.gms.google-services")
 }
 
@@ -77,11 +104,19 @@ android {
             // as before — a debug-signed AAB is single-use on Play
             // (the runner generates a fresh debug key every run),
             // so the Play upload MUST use the keystore-signed AAB.
+            // v0.6.44: accept the pre-rename APNACIRCLE_* env names
+            // too — the CI workflow file could not be updated via
+            // the GitHub integration (no workflows permission), so
+            // the runner still exports the old names.
             val keystorePath = System.getenv("GIGBLOW_CIRCLE_KEYSTORE_PATH")
+                ?: System.getenv("APNACIRCLE_KEYSTORE_PATH")
             val keystorePassword =
                 System.getenv("GIGBLOW_CIRCLE_KEYSTORE_PASSWORD")
+                    ?: System.getenv("APNACIRCLE_KEYSTORE_PASSWORD")
             val keyAlias = System.getenv("GIGBLOW_CIRCLE_KEY_ALIAS")
+                ?: System.getenv("APNACIRCLE_KEY_ALIAS")
             val keyPassword = System.getenv("GIGBLOW_CIRCLE_KEY_PASSWORD")
+                ?: System.getenv("APNACIRCLE_KEY_PASSWORD")
             if (keystorePath != null &&
                 keystorePassword != null &&
                 keyAlias != null &&
