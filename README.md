@@ -1,4 +1,4 @@
-# ApnaCircle — Real Android App (Flutter)
+# GigBlow Circle — Real Android App (Flutter)
 
 **Status (23 Nov 2026): v0.5 source complete. `flutter analyze` clean (no issues),
 `flutter test` 49/49 pass. Firebase console DONE (project `apnacircle-22ef3`, RTDB asia-southeast1, Auth Phone +
@@ -59,7 +59,7 @@ Function + email sender.
    "Allow" ka button hai; bina permission ke number khali aata hai (ye
    Android ka rule hai, bug nahi). **Limit (sach):** dual-SIM ka
    behaviour har phone par alag ho sakta hai — asal phone par test lazmi.
-2. **Device Admin (uninstall protection):** `ApnaCircleDeviceAdminReceiver`
+2. **Device Admin (uninstall protection):** `GigBlowCircleDeviceAdminReceiver`
    + Settings mein enable/disable + status. Admin on ho to Android app
    uninstall nahi hone deta — pehle admin band karna parta hai, aur band
    karte hi parent ko RTDB event se alert milta hai. **Sach:** koi app
@@ -87,7 +87,7 @@ Function + email sender.
    rehta hai taaki delete ke baad demo mode mein trial dobara na mile).
    Recent-login chahiye ho to "Sign in again first" batata hai.
 7. **Play Billing ($5/year):** `in_app_purchase` + product id
-   `apnacircle_family_yearly`; Plan screen ka Subscribe button ab asal
+   `gigblow_circle_family_yearly`; Plan screen ka Subscribe button ab asal
    store flow kholta hai. Product abhi Play Console mein NAHI hai — tab
    tak screen saaf kehti hai "plan is not in the Play Store yet"; charge
    kabhi fake nahi hota. Asal khareed sirf Play Console listing + $25
@@ -125,7 +125,7 @@ Function + email sender.
    ho to Map par SOS button ke upar aik alag **orange "SMS SOS"**
    button dikhta hai; dabane par pehle confirm dialog aata hai
    (kharcha ~Rs. 2 per member SMS, dabane wale ki SIM se) — sirf
-   confirm karne par SMS jata hai (`APNACIRCLE SOS: <name> needs
+   confirm karne par SMS jata hai (`GIGBLOW CIRCLE SOS: <name> needs
    help!` + Maps link), family ke har member ke saved number par.
    Normal SOS button kabhi SMS nahi bhejta (muft, pehle jaisa).
    SMS app band ho bhi to pohanch jata hai, bina server, bina
@@ -198,7 +198,8 @@ Function + email sender.
   **v0.6.40 — Bold Sunset redesign (3 Dec):** user ne kaha — app sakht aur single-colour lagti hai, multicolour aur eye-catching banao. Ab poori app Bold Sunset palette par hai: **deep purple 0xFF7C3AED, pink 0xFFEC4899, orange 0xFFF97316, amber 0xFFF59E0B** — gradient (purple → pink → orange) headers aur primary buttons par. Har tab ka apna rang hai (Chat pink, Map purple, Alerts orange, Locks violet, Plan amber, Settings plum); har member ka avatar us ki id se tay shuda sunset rang mein hai (naam badalne par rang nahi badalta); Plan hero gradient card hai aur tiers ke apne rang hain (Silver violet, Gold amber, Platinum purple); onboarding screens (language, role, plan, auth, PIN, setup, join, circle) ke AppBar gradient hain aur primary buttons gradient hain. **Semantic rang nahi badle:** green sirf online/safe, red sirf danger/SOS (SOS button ab bhi red hai), orange warnings — map markers bhi online/offline ke liye green/grey hi hain. **Had (imaandaari se):** bottom bar ke labels ka rang sab ke liye purple hai (Flutter ke BottomNavigationBar mein per-item label colour nahi hota — sirf icons ka apna rang hai); asli rangon ka look phone par hi verify hoga.
   **v0.6.41 — SOS bell kabhi band hi nahi hoti thi (user ki live test shikayat, 5 Dec):** parent ne aik dafa SOS dabaya, bachay ke phone par bell bajni shuru hui aur kabhi band nahi hui — user ne kaha bell sirf 4 second bajay, sab ke paas. Teen wajahain aik saath mil kar ye kar rahi thin: (1) bell ka `ring()` har dobara bajne par purana 4-second stop timer cancel kar ke NAYA 4-second window shuru karta tha — 4 second se pehle dobara trigger aaye to bell hamesha bajti rehti; (2) RTDB ka `onChildAdded` listener har reconnect par saare purane events dobara bhejta hai (events kabhi delete nahi hote) aur event ki koi id hi nahi thi — receiver pehchan hi nahi sakta tha ke ye replay hai; (3) waahid dedupe receipt-time ke minute bucket par tha — naye minute mein replay ko nayi key milti aur wo dobara bajta. Ab: (a) har event ki RTDB push key us ki id hai (`CircleEvent.id`, sirf dedupe ke liye — RTDB mein nahi likhi jati); (b) 10 minute se purana event replay hai — bajay baghair chhoda jata hai (live SOS hamesha taaza hota hai); (c) jo event id aik dafa baj chuki, dobara kabhi nahi bajti (500 tak yaad, phir sab se purani bhool jati hai); (d) bell par HARD CAP — bajte hue bell par dobara trigger bilkul ignore hota hai, bell pehle wale 4-second mark par hi band hoti hai, chahe kitne trigger aayen; bell band hone ke baad naya alert taaza bajta hai. **Stop button (user ki mazeed shart, 5 Dec):** SOS/alert aate hi laal SnackBar par "Stop bell" / "Bell band karein" action hota hai (SnackBar bhi sirf 4 second rehta hai) — sun liya to aik tap par bell foran band, 4 second ka intezar nahi; Alerts tab par bhi bell bajte hue aik stop banner dikhta hai. Ye safety net bhi hai — agar bell kabhi dobara kharab ho to user use khud band kar sake. Bell ki haalat (baj rahi / band) app khud track karti hai, is liye button bell band hote hi ghaib ho jata hai. **Had (imaandaari se):** bell ki asal awaaz aur 4-second band hona phone par hi verify hoga — test mein speaker nahi hota.
   **v0.6.42 — chat voice note dobara banaya: tap-to-record + tap-to-send (user ki live test shikayat, 5 Dec — app ka sab se bara masla):** voice note aksar jaati hi nahi thi — kabhi chali jati, kabhi mic par click hi nahi hota tha, kabhi chhodne par button release hi nahi hota tha, aur mic ka button blur/patla lagta tha jaise band ho. Wajah: mic HOLD-to-record tha (long-press) — long-press ko ~500 ms chahiye hoti hai, chhota tap kabhi shuru hi nahi karta tha, aur ungli fisalne par recording chup chaap discard ho jati thi; aur khaali mic `mic_none` (patla white outline, transparent par) band jaisa dikhta tha. Ab: (a) mic par AIK TAP foran recording shuru karta hai — long-press kahin nahi raha; (b) recording shuru hote hi mic ki jagah wahi sunset-gradient Send button aa jata hai jo text message ka hai — jitni der record karna ho karein, phir Send dabayein to recording ruk kar foran chali jati hai; (c) khaali mic ab solid gradient circle hai, bhara hua white mic icon — bilkul active button jaisa; (d) recording ke dauraan upar timer + Cancel wala banner rehta hai (Cancel dabane par recording discard), aur agar upload fail ho to recording review banner mein mehfooz rehti hai taake Send dobara dabaya ja sake; (e) office band ho to voice note nahi jati (pehle wala guard Send par bhi lagta hai), aur bahut chhoti recording par seedha wajah batayi jati hai. **SOS button Alerts tab par (user ka order, 5 Dec):** SOS button Alert ka hai to Alert mein hona chahiye, Map par nahi — dono SOS button (bara laal SOS + neeche orange SMS SOS, jo sirf "SOS by SMS" alert ON hone par dikhta hai) Map se hata kar Alerts tab ke upar laga diye gaye hain (bell bajte hue stop banner ke neeche, taake stop control pehle dikhe). Kaam bilkul waisa ka waisa — office band hone par inkaar, RTDB SOS event, SMS confirm dialog + 60 second throttle + kharch wali baat, wahi SnackBar. Map par ab koi SOS button nahi hai, is liye members list ka 88 px wala bottom padding bhi khatam (aakhri row ko dhakne ka masla ab ho hi nahi sakta). **Plan tiers ab tappable hain (user ki shikayat, 5 Dec):** Platinum wali row ka text apne box se bahar nikal jata tha — row mein wrapping hi nahi thi; aur tiers sirf dikhte thay, dabte nahi thay. Ab har tier row dabti hai (poori row tap target, selected tier par us ke rang ki border + halka tint + checkmark) aur dabate hi neeche us plan ka price panel khulta hai — bara price ($5 / $10 / $20 per year), member cap (10 / 20 / 40), aur kaise pay karein wali line (JazzCash/Easypaisa se pay karein, owner se code lein, "Have a code?" mein daalein); jo admin nahi hai use bataya jata hai ke code sirf circle head chala sakta hai. **"I want this plan" button (user ne kaha, 5 Dec):** panel mein ye button dabate hi owner ke WhatsApp (+92 306 7885985) par chat khulti hai, plan ka message pehle se likha hua — plan naam, price/year, member cap, aur circle ka naam ("I want the Gold plan — $10/year, up to 20 members. Please send me the payment details and activation code. Circle: apna ghr."). WhatsApp na khule to message clipboard par copy ho jata hai aur SnackBar batata hai ke Mujahid ko WhatsApp par paste karein. **Contact & pay block (user ne kaha — "yehi number aur bank details dikhao", 5 Dec):** Plan screen par ab owner ka WhatsApp number (+92 306 7885985, dabane par chat khulti hai — tier chuna ho to plan message ke saath) aur UBL bank details dikhte hain — United Bank Limited, MUJAHID SIDDIQUE, IBAN PK24UNIL0109000385644033, SWIFT UNILPKKA — har row tap-to-copy hai (copy icon + "Copied" SnackBar). International ya card wala client bank transfer / SWIFT se pay kare, proof WhatsApp par bheje, owner us tier ka code bana de. Tiers ke liye koi card-payment button ya Play Billing nahi hai — activation-code model waisa ka waisa hai. **Had (imaandaari se):** asal mic se recording aur bhejna phone par hi verify hoga — test mein mic nahi hota; WhatsApp link ka asal phone par khulna aur bank details ka copy bhi phone par hi verify hoga.
-  **v0.6.43 — Play-ready: dono payment tareeqe mukammal (user ka order, 6 Dec — "dono tareeqe se code mukammal karein"):** (a) **Play Billing route (naya):** teeno tiers ab Google Play subscriptions hain — `apnacircle_silver_yearly` ($5/saal, 10 members), `apnacircle_gold_yearly` ($10/saal, 20), `apnacircle_platinum_yearly` ($20/saal, 40) — Play build mein tier dabate hi "Subscribe via Google Play" button milta hai, jo asal store flow kholta hai; 7 din ka free trial Console-side offer hai (app mein trial ka koi tareeqa nahi banaya). Kharid confirm hote hi wo tier us circle par 1 saal ke liye lag jata hai aur is phone par member cap bhi us tier ka ho jata hai (Gold = 20). Product abhi Play Console mein NAHI hai — jab tak wo na bane, screen saaf kehti hai "plan is not on Google Play yet"; charge kabhi fake nahi hota. (b) **Activation-code route (waisa ka waisa):** sideload build mein sab kuch v0.6.42 jaisa — "I want this plan" WhatsApp button, Contact & pay block (WhatsApp +92 306 7885985 + UBL bank details), "Have a code?" redeem, PIN-gated Generate. **Play build flag:** `flutter build appbundle --release --dart-define=PLAY_BUILD=true` — Play build mein WhatsApp button, Contact & pay block aur payment-methods list CHHUP jate hain (Play ka rule: bahar payment ki taraf le jana mana hai); redeem field dono builds mein rehta hai (code koi payment link nahi). **AAB:** CI ab APK ke saath Play wali AAB bhi banata hai (`apnacircle-aab-play` artifact). **Signing (ahem — 6 Dec ko pata chala):** CI ki debug signing har run mein NAYA key banati hai (v0.6.41 aur v0.6.42 ke APKs ke certificate mukhtalif hain — isi liye naya APK purani app ke upar install nahi hota, uninstall karna parta hai) — is liye Play ke liye aik dedicated upload keystore banaya gaya hai (`~/workspace/apnacircle-play-signing/`, kabhi commit nahi hoga); CI use tab istemal karta hai jab chaaro `ANDROID_KEYSTORE_*` secrets repo mein hon, warna debug signing par wapas chala jata hai. Pehli Play upload se pehle wo secrets lagana LAZMI hai, warna AAB sirf aik dafa kaam karega. **Had (imaandaari se):** Play tier grant sirf is phone par local hai (family flag jaisa — server receipt check abhi nahi hai); RTDB plan aur doosre phones par cap sirf activation code se badalta hai; asal Play kharid aur AAB ka Play par chadhna phone/Console par hi verify hoga — test mein asal store nahi hota.
+  **v0.6.43 — Play-ready: dono payment tareeqe mukammal (user ka order, 6 Dec — "dono tareeqe se code mukammal karein"):** (a) **Play Billing route (naya):** teeno tiers ab Google Play subscriptions hain — `gigblow_circle_silver_yearly` ($5/saal, 10 members), `gigblow_circle_gold_yearly` ($10/saal, 20), `gigblow_circle_platinum_yearly` ($20/saal, 40) — Play build mein tier dabate hi "Subscribe via Google Play" button milta hai, jo asal store flow kholta hai; 7 din ka free trial Console-side offer hai (app mein trial ka koi tareeqa nahi banaya). Kharid confirm hote hi wo tier us circle par 1 saal ke liye lag jata hai aur is phone par member cap bhi us tier ka ho jata hai (Gold = 20). Product abhi Play Console mein NAHI hai — jab tak wo na bane, screen saaf kehti hai "plan is not on Google Play yet"; charge kabhi fake nahi hota. (b) **Activation-code route (waisa ka waisa):** sideload build mein sab kuch v0.6.42 jaisa — "I want this plan" WhatsApp button, Contact & pay block (WhatsApp +92 306 7885985 + UBL bank details), "Have a code?" redeem, PIN-gated Generate. **Play build flag:** `flutter build appbundle --release --dart-define=PLAY_BUILD=true` — Play build mein WhatsApp button, Contact & pay block aur payment-methods list CHHUP jate hain (Play ka rule: bahar payment ki taraf le jana mana hai); redeem field dono builds mein rehta hai (code koi payment link nahi). **AAB:** CI ab APK ke saath Play wali AAB bhi banata hai (`gigblow-circle-aab-play` artifact). **Signing (ahem — 6 Dec ko pata chala):** CI ki debug signing har run mein NAYA key banati hai (v0.6.41 aur v0.6.42 ke APKs ke certificate mukhtalif hain — isi liye naya APK purani app ke upar install nahi hota, uninstall karna parta hai) — is liye Play ke liye aik dedicated upload keystore banaya gaya hai (`~/workspace/apnacircle-play-signing/`, kabhi commit nahi hoga); CI use tab istemal karta hai jab chaaro `ANDROID_KEYSTORE_*` secrets repo mein hon, warna debug signing par wapas chala jata hai. Pehli Play upload se pehle wo secrets lagana LAZMI hai, warna AAB sirf aik dafa kaam karega. **Had (imaandaari se):** Play tier grant sirf is phone par local hai (family flag jaisa — server receipt check abhi nahi hai); RTDB plan aur doosre phones par cap sirf activation code se badalta hai; asal Play kharid aur AAB ka Play par chadhna phone/Console par hi verify hoga — test mein asal store nahi hota.
+  **v0.6.44 — naam badal gaya: ApnaCircle → GigBlow Circle (user ka faisla, 1 Jan 2027):** "Apna" Urdu lafz hai, international user ko samajh nahi aayega — is liye Play ki pehli upload se PEHLE poora rename kar diya: display naam har jagah **GigBlow Circle** (Urdu UI mein bhi yahi naam), package `com.apnacircle.app` → **`com.gigblow.circle`**, MethodChannels `com.gigblow.circle/*`, Play product ids `gigblow_circle_family_yearly` / `_silver_` / `_gold_` / `_platinum_yearly`, SMS prefix `GIGBLOW CIRCLE SOS:` / `GIGBLOW CIRCLE LOC:` (purana `APNACIRCLE LOC:` prefix parse mein ab bhi qabool hai, taake purani app wale family phone transition mein chalte rahen). **Jo NAHI badla:** Firebase project `apnacircle-22ef3` + RTDB, Cloudinary preset/folder, PIN hash prefix `apnacircle:<pin>` (badalta to har parent ka PIN toot jata), SharedPreferences keys, Dart package naam. **LAZMI qadam CI se pehle:** Firebase console mein usi project mein `com.gigblow.circle` package ki nayi Android app register kar ke naya `google-services.json` purani file (aur CI secret) se badalna hai — warna renamed app Firebase se connect nahi hogi. Naya package matlab phone par ye ALAG app install hogi: purani ApnaCircle ke saath side-by-side chalegi, login dobara karna hoga, local data (PIN cache, trial flag) nayi app mein fresh hoga — circle ka data server par hai, login ke baad wapas aa jayega. Play listing title: **GigBlow Circle: Family Locator** (30 characters).
    **v0.6.35 — role faisla + member ki azadi + role saaf dikhe (29 Nov):** (1) join approve karte waqt role ab parent tay karta hai — Allow card par joiner ki proposed role dikhti hai, parent usay Child/Member/Elderly mein badal kar Allow kare, aur wahi role lagta hai (role na ho to Child default; Deny waisa ka waisa). (2) member ki apps parent kabhi lock nahi kar sakta — Locks screen par sirf bache dikhte hain, publish bhi sirf bache ke liye hota hai, aur member ke phone par lock kabhi enforce nahi hoti (Home wala rasta bhi band). (3) member apne alerts khud on/off kar sakta hai, bina PIN ke — parent member ke alerts band nahi kar sakta. (4) har circle ke saath us ka role badge dikhta hai (Admin/Child/Member/Elderly), aur Map par likha hota hai ke is circle mein aap kya hain — taake bache ko kabhi doubt na ho ke kis circle mein wo admin hai aur kis mein child; circle banana sab ke liye khula hai, bache bhi apna circle bana kar us ke admin ban sakte hain. **Correction:** escape gate ab member par bhi lagta hai — member bhi admin ke PIN ke baghair app delete / sign out / circle nahi chhod sakta; elderly par gate nahi. **Had (imaandaari se):** do phone par live join flow (parent Member Allow kare to bacha usi role se join ho), chhoti screen par role badge, aur purani version se member ke phone par lagi lock list is version se khud nahi hate gi — gate sirf nayi lock rokta hai — phone par hi verify honge.
   **v0.6.34 — user ki 9 shikayatein + poora QA audit (29 Nov):** (1) voice call mein dono taraf awaaz nahi aati thi — signaling listeners har location update par dobara ban rahe thay, offer/answer kho jata tha; ab listeners sirf circle badalne par bante hain, aur video call speaker par shuru hoti hai. (2) video call mein saamne wale ki tasveer nahi aati thi — wohi connection masla tha, plus renderer dobara attach hota hai. (3) SOS alert ki koi bell nahi thi — ab har SOS/alert par app khuli ho to 4 second poori awaaz bell bajti hai (chat message par nahi). (4) caller wali call screen left corner mein thi — ab bilkul center mein hai, aur title mein sirf saamne wale ka naam aata hai ("Sidra, Mujahid" ki jagah sirf "Sidra"). (5) lock dikhne ke bawajood apps khul jati thin — time-mode bina window ke 24/7 block kar raha tha (ulta masla), aur applyLocks ka error chup chaap dab jata tha; dono theek. (6) cards bahut bade thay — "App Lock on this phone" card ON par sirf ek chhoti line hai, map ka location card shuru se chhota hai aur connect hote hi foran shrink ho jata hai. (7) voice note mein Send button hi nahi tha — ab mic chhodne par review khulta hai, Send aur Cancel dono hain. (8) call buttons alag nahi thay — har member row par ab audio (phone icon) aur video (camera icon) ke do alag working buttons hain. (9) join request sirf Map tab par nazar aati thi — ab app ke kisi bhi hisse par Allow/Deny card foran saamne aa jata hai. **QA sweep mein mazeed 23 faults mile aur theek hue** (khaali naam se crash, alerts history ka baar baar mitna, ghalat member ke alerts, SOS SMS ka chup chaap fail hona, chat send ka silent fail, aur bhi). **Had (imaandaari se):** asal two-phone call (dono taraf awaaz + video), SOS bell ki awaaz, aur lock enforcement phone par hi verify honge — test mein do phone nahi hote.
    **v0.6.33 — apps ab by default UNLOCKED (user ka order, 29 Nov):** pehle saari preset apps (YouTube, Facebook, WhatsApp, Play Store, Chrome, TikTok, PUBG) by default LOCKED banti thin — fresh child par Locks screen mein sab ON dikhte thay, aur parent kuch bhi badalta to poori all-locked list bachay ke phone par chali jati thi. Ab har app by default unlocked hai — parent sirf usi app ko lock kare jisay chaahe. Purani saved list (8 presets, sab locked) khud hi unlocked ho jati hai jab Locks screen khulti hai, aur server par bhi theek ho jati hai; jo app parent ne jaan boojh kar lock ki thi (ya custom add ki thi) wo waisi ki waisi locked rehti hai. "Add & Lock" button se add ki gayi app ab bhi foran lock hoti hai. Unlocked app ke card par ab "Locked all the time" ki jagah "Open now" likha aata hai. Location Lock aur Internet alert pehle jaise ON rehte hain — ye fix sirf app locks ka hai.
@@ -304,7 +305,7 @@ Function + email sender.
    next start, days summary, JSON round-trip, PUBG preset,
    lockedPackagesNow filter).
 
-Family location safety app — Mujahid's idea, name FINAL: **ApnaCircle**.
+Family location safety app — Mujahid's idea, name FINAL: **GigBlow Circle**.
 
 ## Features (jo is code mein hain)
 
@@ -361,7 +362,7 @@ Family location safety app — Mujahid's idea, name FINAL: **ApnaCircle**.
     agar parent ka apna phone gum ho jaye (sara control usi phone mein tha),
     to woh kisi dusre phone se control le sakta hai — **control parent ke
     ACCOUNT se bandha hai, device se nahi**. (1) Parent naye phone par
-    ApnaCircle install kar ke usi account se login kare to wahi circle, wahi
+    GigBlow Circle install kar ke usi account se login kare to wahi circle, wahi
     PIN, full control wapas — bachon ke phone par kuch nahi karna padega,
     data Firebase cloud mein hai. (2) **OTP dono jagah aaye — SIM number par
     bhi AUR Gmail par bhi** (user, 22 Nov 2026 ~13:23 PKT): number gum ho jaye
@@ -525,7 +526,7 @@ flutter build appbundle --release   # Play Store ko AAB chahiye
    ho rhi" (23 Nov 2026): the service was never declared before
    v0.6.3, so Android could never run it. WHAT THE USER MUST ENABLE
    ON THE CHILD'S PHONE (nothing else works without this): Settings
-   → Accessibility → ApnaCircle App Lock → ON (Android shows a
+   → Accessibility → GigBlow Circle App Lock → ON (Android shows a
    warning — normal). The Locks screen shows ON/OFF + an Enable
    button. Honest limits: the child CAN turn the service off in
    Settings (Android rule — Device Admin + the deactivation alert
@@ -545,7 +546,7 @@ flutter build appbundle --release   # Play Store ko AAB chahiye
    declared in AndroidManifest.xml — the plugin does NOT declare
    its own service) then publishes the member's location every
    60 s (same 50 m / 60 s throttle) even when the app is closed,
-   with a permanent notification "ApnaCircle is sharing your
+   with a permanent notification "GigBlow Circle is sharing your
    location with your family". The Map screen shows a status card
    — "Location sharing ON (always)" green / "Only while using the
    app" amber / "OFF" red — re-checked on every resume. The
@@ -720,7 +721,7 @@ flutter build appbundle --release   # Play Store ko AAB chahiye
    User-reported ~10:19 PKT: an SOS/alert only showed as a silent
    red line INSIDE the app after someone opened it — no sound, no
    notification outside the app. For an emergency that is useless.
-   Fix, app side only: (a) a dedicated "ApnaCircle Alerts"
+   Fix, app side only: (a) a dedicated "GigBlow Circle Alerts"
    channel (IMPORTANCE_HIGH, sound + vibration + lights), created
    at startup, and the manifest points FCM's default channel at
    it — so a push arriving while the app is closed/killed is
@@ -755,7 +756,7 @@ flutter build appbundle --release   # Play Store ko AAB chahiye
    a message nobody knew unless they opened the app. Like WhatsApp,
    a message now appears OUTSIDE the app — sender's name as the
    title + a short preview + sound — so members know a message
-   arrived. Fix: (a) a SEPARATE "ApnaCircle Chat" channel (normal
+   arrived. Fix: (a) a SEPARATE "GigBlow Circle Chat" channel (normal
    importance, sound + vibration) — chat NEVER rings like an SOS
    call, and it is a different channel from the v0.6.10 alerts
    channel, so it can be muted separately; (b) the app watches the
@@ -987,7 +988,7 @@ flutter build appbundle --release   # Play Store ko AAB chahiye
    tabhi pakka hoga jab rules v2 deploy hon. Tests:
    `test/v0616_test.dart` (guard, service, widget flow).
 6. **Google Play Billing — asal khareed:** product
-   `apnacircle_family_yearly` Play Console mein banana hai (subscription,
+   `gigblow_circle_family_yearly` Play Console mein banana hai (subscription,
    $5/year) + Play developer account ($25, parent khud). Tab tak Plan
    screen "not in the Play Store yet" kehti hai.
 6. **Privacy policy:** contact email bhar diya gaya (v0.5/v0.6);
@@ -1004,7 +1005,7 @@ flutter build appbundle --release   # Play Store ko AAB chahiye
 Ye sab is VM par verify NAHI ho sakta — asal phone par karna lazmi hai:
 
 - [ ] App Lock: child's phone — Settings → Accessibility →
-      ApnaCircle App Lock ON (Locks screen must show ON). Lock an
+      GigBlow Circle App Lock ON (Locks screen must show ON). Lock an
       app, open it — PIN screen must appear (LockActivity). Correct
       PIN = 5-minute grant, then it locks again. Time lock: 08:00
       par lock, 14:00 par auto-unlock; overnight window bhi test karein.
@@ -1119,7 +1120,7 @@ Ye sab is VM par verify NAHI ho sakta — asal phone par karna lazmi hai:
 ## APK build status — 23 Nov 2026 (update)
 - GitHub Actions builds the APK on every push (`.github/workflows/build-apk.yml`).
   Runs #28 (v0.2), #43 (v0.3) aur #59 (v0.4, trial) — teeno SUCCESS.
-  APK: run ke Artifacts (`apnacircle-apk`) se download karein.
+  APK: run ke Artifacts (`gigblow-circle-apk`) se download karein.
 - Is VM par `flutter build apk` ABHI BHI NAHI chalta (Gradle daemon ka
   loopback TCP intercept hota hai — neeche purani tafseel). Local proof:
   `flutter analyze` clean + `flutter test` 49/49 + `flutter build bundle` exit 0.
@@ -1144,4 +1145,4 @@ Ye sab is VM par verify NAHI ho sakta — asal phone par karna lazmi hai:
   1. Push this folder to a free GitHub repo.
   2. The file `.github/workflows/build-apk.yml` is already in the project —
      GitHub Actions builds the APK automatically on push.
-  3. Download it from the run's Artifacts (`apnacircle-apk`).
+  3. Download it from the run's Artifacts (`gigblow-circle-apk`).
