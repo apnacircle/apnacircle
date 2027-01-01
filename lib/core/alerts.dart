@@ -1,6 +1,6 @@
 import '../l10n/strings.dart';
 
-/// The 15 alerts in ApnaCircle (agreed 21 Nov 2026; SOS by SMS
+/// The 15 alerts in GigBlow Circle (agreed 21 Nov 2026; SOS by SMS
 /// added 26 Nov 2026).
 /// Every alert has its OWN on/off switch, and changing any of them
 /// requires the parent PIN (see PinService + AlertsScreen).
