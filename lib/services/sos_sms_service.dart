@@ -79,7 +79,7 @@ class SosSmsResult {
 ///   sent until it is back on.
 class SosSmsService {
   /// SMS body prefix — family phones can recognise the alert.
-  static const String smsPrefix = 'APNACIRCLE SOS:';
+  static const String smsPrefix = 'GIGBLOW CIRCLE SOS:';
 
   /// After a SUCCESSFUL batch, wait this long before another
   /// batch may go out (accidental double-tap protection).
@@ -94,9 +94,9 @@ class SosSmsService {
   /// Build the SMS body. With a location it carries a Maps link
   /// so the family can tap straight to the sender; without one it
   /// says so plainly instead of faking a location. The
-  /// 'APNACIRCLE SOS:' prefix is never translated — it is the
+  /// 'GIGBLOW CIRCLE SOS:' prefix is never translated — it is the
   /// marker family phones recognise. No code parses the rest of
-  /// the body (only sms_location_service parses 'APNACIRCLE LOC:'
+  /// the body (only sms_location_service parses 'GIGBLOW CIRCLE LOC:'
   /// location SMS), so translating the human-readable part is safe.
   static String buildSosSms({
     required String fromName,
