@@ -17,7 +17,7 @@ void main() {
       // existing channel's sound, so the 3-second siren needed a
       // fresh channel. Name and tap payload are unchanged.
       expect(AlertNotifications.channelId, 'apnacircle_alerts_v2');
-      expect(AlertNotifications.channelName, 'ApnaCircle Alerts');
+      expect(AlertNotifications.channelName, 'GigBlow Circle Alerts');
       expect(AlertNotifications.tapPayload, 'alerts');
     });
   });
