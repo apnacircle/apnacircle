@@ -29,7 +29,7 @@ const String osmTileUrlTemplate =
 
 /// User-Agent package sent with tile requests (OSM tile usage
 /// policy asks clients to identify themselves).
-const String osmUserAgentPackageName = 'com.apnacircle.app';
+const String osmUserAgentPackageName = 'com.gigblow.circle';
 
 /// Required attribution text (the screen prepends '© ').
 const String osmAttributionText = 'OpenStreetMap contributors';
