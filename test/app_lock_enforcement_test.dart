@@ -120,8 +120,8 @@ void main() {
     });
   });
 
-  group('apnacircle/applock channel', () {
-    const channel = MethodChannel('apnacircle/applock');
+  group('com.gigblow.circle/applock channel', () {
+    const channel = MethodChannel('com.gigblow.circle/applock');
     final calls = <MethodCall>[];
 
     setUp(() {
