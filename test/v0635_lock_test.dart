@@ -92,7 +92,7 @@ void main() {
   });
 
   group('v0.6.35 — member-side enforcement does not apply locks', () {
-    const channel = MethodChannel('apnacircle/applock');
+    const channel = MethodChannel('com.gigblow.circle/applock');
     final calls = <MethodCall>[];
 
     setUp(() {
@@ -273,7 +273,7 @@ void main() {
   });
 
   group('v0.6.35 — Home apply sites ignore a role flip to member', () {
-    const channel = MethodChannel('apnacircle/applock');
+    const channel = MethodChannel('com.gigblow.circle/applock');
     final calls = <MethodCall>[];
 
     setUp(() {
