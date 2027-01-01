@@ -292,7 +292,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Setup — ApnaCircle'), findsOneWidget);
+      expect(find.text('Setup — GigBlow Circle'), findsOneWidget);
       for (final step in SetupStep.values) {
         // The list is lazy — scroll each step into view first.
         await tester.ensureVisible(
