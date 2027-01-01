@@ -91,7 +91,7 @@ void main() {
   });
 
   group('v0.6.34 — applyLocks payload for a window-less time-mode app', () {
-    const channel = MethodChannel('apnacircle/applock');
+    const channel = MethodChannel('com.gigblow.circle/applock');
     final calls = <MethodCall>[];
 
     setUp(() {
