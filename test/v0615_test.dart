@@ -117,7 +117,7 @@ void main() {
     });
 
     test('tile requests identify this app, not a generic client', () {
-      expect(osmUserAgentPackageName, 'com.apnacircle.app');
+      expect(osmUserAgentPackageName, 'com.gigblow.circle');
     });
   });
 
