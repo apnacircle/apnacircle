@@ -136,7 +136,7 @@ void main() {
   test('SMS encode/parse round-trip', () {
     final at = DateTime.fromMillisecondsSinceEpoch(1730000000000);
     final body = SmsLocationService.encodeSms(31.5204, 74.3587, at);
-    expect(body, startsWith('APNACIRCLE LOC:'));
+    expect(body, startsWith('GIGBLOW CIRCLE LOC:'));
     final loc = SmsLocationService.parseSms(body, from: '+923001234567');
     expect(loc, isNotNull);
     expect(loc!.lat, 31.5204);
@@ -147,31 +147,38 @@ void main() {
 
   test('SMS parse rejects anything that is not our format', () {
     expect(SmsLocationService.parseSms('Hello, where are you?'), isNull);
-    expect(SmsLocationService.parseSms('APNACIRCLE LOC:31.5'), isNull);
+    expect(SmsLocationService.parseSms('GIGBLOW CIRCLE LOC:31.5'), isNull);
     expect(
-      SmsLocationService.parseSms('APNACIRCLE LOC:abc,74.3,1730000000000'),
+      SmsLocationService.parseSms('GIGBLOW CIRCLE LOC:abc,74.3,1730000000000'),
       isNull,
     );
     // Impossible coordinates.
     expect(
       SmsLocationService.parseSms(
-        'APNACIRCLE LOC:91.0,74.3,1730000000000',
+        'GIGBLOW CIRCLE LOC:91.0,74.3,1730000000000',
       ),
       isNull,
     );
     expect(
       SmsLocationService.parseSms(
-        'APNACIRCLE LOC:31.5,181.0,1730000000000',
+        'GIGBLOW CIRCLE LOC:31.5,181.0,1730000000000',
       ),
       isNull,
     );
     // Negative coordinates are fine (southern hemisphere).
     expect(
       SmsLocationService.parseSms(
-        'APNACIRCLE LOC:-33.86,151.2,1730000000000',
+        'GIGBLOW CIRCLE LOC:-33.86,151.2,1730000000000',
       ),
       isNotNull,
     );
+    // Pre-rename prefix (v0.6.44 rename) still parses, so a family
+    // phone still on the old app keeps working in transition.
+    final legacy = SmsLocationService.parseSms(
+      'APNACIRCLE LOC:31.5204,74.3587,1730000000000',
+    );
+    expect(legacy, isNotNull);
+    expect(legacy!.lat, 31.5204);
   });
 
   test('SMS throttle: first send allowed, then 15 min gap', () {
