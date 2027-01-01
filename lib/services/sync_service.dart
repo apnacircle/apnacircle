@@ -491,7 +491,7 @@ class SyncService extends ChangeNotifier {
       await _saveLocal();
       notifyListeners();
     } catch (e) {
-      debugPrint('ApnaCircle: refreshMyCircles failed ($e)');
+      debugPrint('GigBlow Circle: refreshMyCircles failed ($e)');
     }
   }
 
@@ -508,7 +508,7 @@ class SyncService extends ChangeNotifier {
         if (fcmToken != null) 'fcmToken': fcmToken,
       });
     } catch (e) {
-      debugPrint('ApnaCircle: saveProfile failed ($e)');
+      debugPrint('GigBlow Circle: saveProfile failed ($e)');
     }
   }
 
@@ -584,7 +584,7 @@ class SyncService extends ChangeNotifier {
       if (e is FirebaseException && e.code == 'permission-denied') {
         return false;
       }
-      debugPrint('ApnaCircle: myMemberNodeCheck failed ($e)');
+      debugPrint('GigBlow Circle: myMemberNodeCheck failed ($e)');
       return null;
     }
   }
@@ -608,7 +608,7 @@ class SyncService extends ChangeNotifier {
         protection: await DeviceOwnerService().currentLevel(),
       );
     } catch (e) {
-      debugPrint('ApnaCircle: ensureMyMemberNode failed ($e)');
+      debugPrint('GigBlow Circle: ensureMyMemberNode failed ($e)');
     }
   }
 
@@ -622,7 +622,7 @@ class SyncService extends ChangeNotifier {
           .child(FirebaseConfig.circleMemberPath(circleId, memberId))
           .remove();
     } catch (e) {
-      debugPrint('ApnaCircle: removeMemberNode failed ($e)');
+      debugPrint('GigBlow Circle: removeMemberNode failed ($e)');
     }
   }
 
@@ -647,7 +647,7 @@ class SyncService extends ChangeNotifier {
           .update({'phone': phone});
       return true;
     } catch (e) {
-      debugPrint('ApnaCircle: setMemberPhone failed ($e)');
+      debugPrint('GigBlow Circle: setMemberPhone failed ($e)');
       return false;
     }
   }
@@ -669,7 +669,7 @@ class SyncService extends ChangeNotifier {
           .update({'office': office.toMap()});
       return true;
     } catch (e) {
-      debugPrint('ApnaCircle: setOfficeHours failed ($e)');
+      debugPrint('GigBlow Circle: setOfficeHours failed ($e)');
       return false;
     }
   }
@@ -694,7 +694,7 @@ class SyncService extends ChangeNotifier {
       });
       return true;
     } catch (e) {
-      debugPrint('ApnaCircle: setMyOfficeConsent failed ($e)');
+      debugPrint('GigBlow Circle: setMyOfficeConsent failed ($e)');
       return false;
     }
   }
@@ -732,7 +732,7 @@ class SyncService extends ChangeNotifier {
       if (value is! Map) return null;
       return asMap(value);
     } catch (e) {
-      debugPrint('ApnaCircle: fetchOfficeConfig failed ($e)');
+      debugPrint('GigBlow Circle: fetchOfficeConfig failed ($e)');
       return null;
     }
   }
@@ -771,7 +771,7 @@ class SyncService extends ChangeNotifier {
       try {
         await _root.child(path).remove();
       } catch (e) {
-        debugPrint('ApnaCircle: deleteMyAccountData $path failed ($e)');
+        debugPrint('GigBlow Circle: deleteMyAccountData $path failed ($e)');
       }
     }
     _myCircles.clear();
@@ -798,7 +798,7 @@ class SyncService extends ChangeNotifier {
       if (!snap.exists || snap.value == null) return null;
       return LockSettings.fromJson(asMap(snap.value));
     } catch (e) {
-      debugPrint('ApnaCircle: getLocksOnce failed ($e)');
+      debugPrint('GigBlow Circle: getLocksOnce failed ($e)');
       return null;
     }
   }
@@ -836,7 +836,7 @@ class SyncService extends ChangeNotifier {
           .child(FirebaseConfig.circleMemberPath(circleId, me.id))
           .update(data);
     } catch (e) {
-      debugPrint('ApnaCircle: publishMyLocation failed ($e)');
+      debugPrint('GigBlow Circle: publishMyLocation failed ($e)');
     }
   }
 
@@ -867,7 +867,7 @@ class SyncService extends ChangeNotifier {
           .child(FirebaseConfig.circleMemberPath(circleId, uid))
           .update(data);
     } catch (e) {
-      debugPrint('ApnaCircle: publishBattery failed ($e)');
+      debugPrint('GigBlow Circle: publishBattery failed ($e)');
     }
   }
 
@@ -888,7 +888,7 @@ class SyncService extends ChangeNotifier {
           .set({for (final e in alerts.entries) e.key.name: e.value});
       return true;
     } catch (e) {
-      debugPrint('ApnaCircle: publishAlerts failed ($e)');
+      debugPrint('GigBlow Circle: publishAlerts failed ($e)');
       return false;
     }
   }
@@ -919,7 +919,7 @@ class SyncService extends ChangeNotifier {
           .set(settings.toJson());
       return true;
     } catch (e) {
-      debugPrint('ApnaCircle: publishLocks failed ($e)');
+      debugPrint('GigBlow Circle: publishLocks failed ($e)');
       return false;
     }
   }
@@ -938,7 +938,7 @@ class SyncService extends ChangeNotifier {
           .set(msg.toJson());
       return true;
     } catch (e) {
-      debugPrint('ApnaCircle: sendChatMessage failed ($e)');
+      debugPrint('GigBlow Circle: sendChatMessage failed ($e)');
       return false;
     }
   }
@@ -959,7 +959,7 @@ class SyncService extends ChangeNotifier {
           .remove();
       return true;
     } catch (e) {
-      debugPrint('ApnaCircle: deleteChatMessage failed ($e)');
+      debugPrint('GigBlow Circle: deleteChatMessage failed ($e)');
       return false;
     }
   }
@@ -1006,11 +1006,11 @@ class SyncService extends ChangeNotifier {
       }
       await prefs.setInt(lastKey, nowMs);
       if (removed > 0) {
-        debugPrint('ApnaCircle: pruned $removed expired chat messages');
+        debugPrint('GigBlow Circle: pruned $removed expired chat messages');
       }
       return removed;
     } catch (e) {
-      debugPrint('ApnaCircle: pruneOldChatMessages failed ($e)');
+      debugPrint('GigBlow Circle: pruneOldChatMessages failed ($e)');
       return 0;
     }
   }
@@ -1048,7 +1048,7 @@ class SyncService extends ChangeNotifier {
           .set(msg.toJson());
       return true;
     } catch (e) {
-      debugPrint('ApnaCircle: sendMediaMessage failed ($e)');
+      debugPrint('GigBlow Circle: sendMediaMessage failed ($e)');
       return false;
     }
   }
@@ -1070,7 +1070,7 @@ class SyncService extends ChangeNotifier {
           .set(DateTime.now().millisecondsSinceEpoch);
       return true;
     } catch (e) {
-      debugPrint('ApnaCircle: markMediaDownloaded failed ($e)');
+      debugPrint('GigBlow Circle: markMediaDownloaded failed ($e)');
       return false;
     }
   }
@@ -1092,7 +1092,7 @@ class SyncService extends ChangeNotifier {
       }
       return out;
     } catch (e) {
-      debugPrint('ApnaCircle: readChatMessages failed ($e)');
+      debugPrint('GigBlow Circle: readChatMessages failed ($e)');
       return const [];
     }
   }
@@ -1118,7 +1118,7 @@ class SyncService extends ChangeNotifier {
       }
       await _root.update(updates);
     } catch (e) {
-      debugPrint('ApnaCircle: markMessagesSeen failed ($e)');
+      debugPrint('GigBlow Circle: markMessagesSeen failed ($e)');
     }
   }
 
@@ -1131,7 +1131,7 @@ class SyncService extends ChangeNotifier {
           .push()
           .set(event.toJson());
     } catch (e) {
-      debugPrint('ApnaCircle: sendEvent failed ($e)');
+      debugPrint('GigBlow Circle: sendEvent failed ($e)');
     }
   }
 
@@ -1149,7 +1149,7 @@ class SyncService extends ChangeNotifier {
           .child(FirebaseConfig.circleInfoPath(circleId))
           .update({'pinHash': pinHash});
     } catch (e) {
-      debugPrint('ApnaCircle: publishPinHash failed ($e)');
+      debugPrint('GigBlow Circle: publishPinHash failed ($e)');
     }
   }
 
@@ -1162,7 +1162,7 @@ class SyncService extends ChangeNotifier {
       if (!snap.exists) return null;
       return asMap(snap.value)['pinHash'] as String?;
     } catch (e) {
-      debugPrint('ApnaCircle: fetchPinHash failed ($e)');
+      debugPrint('GigBlow Circle: fetchPinHash failed ($e)');
       return null;
     }
   }
@@ -1180,7 +1180,7 @@ class SyncService extends ChangeNotifier {
       if (!snap.exists) return null;
       return CirclePlan.tryFromMap(asMap(snap.value)['plan']);
     } catch (e) {
-      debugPrint('ApnaCircle: fetchCirclePlan failed ($e)');
+      debugPrint('GigBlow Circle: fetchCirclePlan failed ($e)');
       return null;
     }
   }
@@ -1199,7 +1199,7 @@ class SyncService extends ChangeNotifier {
       if (!snap.exists || snap.value == null) return 0;
       return asMap(snap.value).length;
     } catch (e) {
-      debugPrint('ApnaCircle: fetchMemberCount failed ($e)');
+      debugPrint('GigBlow Circle: fetchMemberCount failed ($e)');
       return -1;
     }
   }
@@ -1227,7 +1227,7 @@ class SyncService extends ChangeNotifier {
       });
       return true;
     } catch (e) {
-      debugPrint('ApnaCircle: claimCodeAdmin failed ($e)');
+      debugPrint('GigBlow Circle: claimCodeAdmin failed ($e)');
       return false;
     }
   }
@@ -1266,7 +1266,7 @@ class SyncService extends ChangeNotifier {
         });
         return (code, null);
       } catch (e) {
-        debugPrint('ApnaCircle: generateActivationCode retry ($e)');
+        debugPrint('GigBlow Circle: generateActivationCode retry ($e)');
       }
     }
     return (null, 'code_generateFailed');
@@ -1304,7 +1304,7 @@ class SyncService extends ChangeNotifier {
       out.sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
       return out;
     } catch (e) {
-      debugPrint('ApnaCircle: fetchMyCodes failed ($e)');
+      debugPrint('GigBlow Circle: fetchMyCodes failed ($e)');
       return [];
     }
   }
@@ -1396,7 +1396,7 @@ class SyncService extends ChangeNotifier {
             circleId: circle.id,
           )) {
         debugPrint(
-          'ApnaCircle: redeemActivationCode recovery — code $code '
+          'GigBlow Circle: redeemActivationCode recovery — code $code '
           'was consumed by me for ${circle.id}, completing step 2',
         );
         return await _completePlanWrite(circle, record);
@@ -1420,7 +1420,7 @@ class SyncService extends ChangeNotifier {
         // took it in the meantime, 'code_failed' otherwise.
         final fresh = await readActivationCode(code);
         if (fresh != null && fresh.isUsed) return (false, 'code_used');
-        debugPrint('ApnaCircle: redeem step 1 failed ($e)');
+        debugPrint('GigBlow Circle: redeem step 1 failed ($e)');
         return (false, 'code_failed');
       }
       // Step 2 — write the plan, bound to the now-COMMITTED
@@ -1434,14 +1434,14 @@ class SyncService extends ChangeNotifier {
             circleId: circle.id,
           )) {
         debugPrint(
-          'ApnaCircle: redeem step 1 landed but the code is not '
+          'GigBlow Circle: redeem step 1 landed but the code is not '
           'committed as mine for ${circle.id}',
         );
         return (false, 'code_failed');
       }
       return await _completePlanWrite(circle, committed);
     } catch (e) {
-      debugPrint('ApnaCircle: redeemActivationCode failed ($e)');
+      debugPrint('GigBlow Circle: redeemActivationCode failed ($e)');
       return (false, 'code_failed');
     }
   }
@@ -1478,7 +1478,7 @@ class SyncService extends ChangeNotifier {
     try {
       await writeCirclePlan(circle.id, plan);
     } catch (e) {
-      debugPrint('ApnaCircle: redeem step 2 failed ($e)');
+      debugPrint('GigBlow Circle: redeem step 2 failed ($e)');
       return (false, 'code_failed');
     }
     final idx = _myCircles.indexWhere((c) => c.id == circle.id);
@@ -1529,7 +1529,7 @@ class SyncService extends ChangeNotifier {
       if (!snap.exists) return null;
       return TrialState.fromJson(asMap(snap.value));
     } catch (e) {
-      debugPrint('ApnaCircle: fetchTrial failed ($e)');
+      debugPrint('GigBlow Circle: fetchTrial failed ($e)');
       return null;
     }
   }
@@ -1547,7 +1547,7 @@ class SyncService extends ChangeNotifier {
           .set(trial.toJson());
       return true;
     } catch (e) {
-      debugPrint('ApnaCircle: publishTrial failed ($e)');
+      debugPrint('GigBlow Circle: publishTrial failed ($e)');
       return false;
     }
   }
@@ -1587,7 +1587,7 @@ class SyncService extends ChangeNotifier {
           m.putIfAbsent('id', () => e.key);
           members.add(Member.fromJson(m));
         } catch (err) {
-          debugPrint('ApnaCircle: bad member node ${e.key} ($err)');
+          debugPrint('GigBlow Circle: bad member node ${e.key} ($err)');
         }
       }
       onData(members);
@@ -1668,7 +1668,7 @@ class SyncService extends ChangeNotifier {
         try {
           msgs.add(ChatMessage.fromJson(asMap(e.value), id: e.key));
         } catch (err) {
-          debugPrint('ApnaCircle: bad chat message ($err)');
+          debugPrint('GigBlow Circle: bad chat message ($err)');
         }
       }
       msgs.sort((a, b) => a.at.compareTo(b.at));
@@ -1701,13 +1701,13 @@ class SyncService extends ChangeNotifier {
         try {
           msgs.add(ChatMessage.fromJson(asMap(e.value), id: e.key));
         } catch (err) {
-          debugPrint('ApnaCircle: bad chat message ($err)');
+          debugPrint('GigBlow Circle: bad chat message ($err)');
         }
       }
       msgs.sort((a, b) => a.at.compareTo(b.at));
       return msgs;
     } catch (e) {
-      debugPrint('ApnaCircle: loadOlderChatMessages failed ($e)');
+      debugPrint('GigBlow Circle: loadOlderChatMessages failed ($e)');
       return const [];
     }
   }
@@ -1734,7 +1734,7 @@ class SyncService extends ChangeNotifier {
           id: event.snapshot.key ?? '',
         ));
       } catch (err) {
-        debugPrint('ApnaCircle: bad circle event ($err)');
+        debugPrint('GigBlow Circle: bad circle event ($err)');
       }
     });
     _subs.add(sub);
