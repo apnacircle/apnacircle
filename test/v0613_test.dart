@@ -199,12 +199,12 @@ void main() {
       )) as Map<String, dynamic>;
       expect(
         payload['android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_NAME'],
-        'com.apnacircle.app',
+        'com.gigblow.circle',
       );
       expect(
         payload[
             'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME'],
-        'com.apnacircle.app/com.apnacircle.app.ApnaCircleDeviceAdminReceiver',
+        'com.gigblow.circle/com.gigblow.circle.GigBlowCircleDeviceAdminReceiver',
       );
       expect(
         payload[
