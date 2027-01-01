@@ -11,7 +11,7 @@
 /// message arrived.
 ///
 /// DELIBERATELY NOT AN EMERGENCY: chat goes on its OWN channel
-/// ("ApnaCircle Chat", normal importance, sound + vibration) — a
+/// ("GigBlow Circle Chat", normal importance, sound + vibration) — a
 /// chat message must never ring like an SOS call. See
 /// alert_notification.dart for the loud emergency channel.
 library;
@@ -53,7 +53,7 @@ class ChatNotifications {
   static const String channelId = 'apnacircle_chat';
   /// English default (kept for existing call sites). Use
   /// [channelNameFor]/[channelDescriptionFor] for the locale.
-  static const String channelName = 'ApnaCircle Chat';
+  static const String channelName = 'GigBlow Circle Chat';
   static const String channelDescription =
       'Family chat messages — sender name + preview, with sound. '
       'Quieter than emergency alerts.';
