@@ -34,7 +34,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   group('no Roman Urdu in either translation map (v0.6.32)', () {
     // Latin-script Urdu marker words — whole-word match, so
-    // 'ApnaCircle' (no word boundary inside) never trips, while
+    // 'GigBlow Circle' (no word boundary inside) never trips, while
     // a stray 'Aap' or 'dobara' in any value does.
     const markers = [
       'Aap', 'karein', 'dobara', 'ijazat', 'wapas', 'bacha', 'ghalat',
