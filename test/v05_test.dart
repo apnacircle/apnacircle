@@ -61,7 +61,7 @@ void main() {
   // --- Billing entitlement (pure) ---
 
   test('subscribed only on a purchased/restored matching product', () {
-    const product = 'apnacircle_family_yearly';
+    const product = 'gigblow_circle_family_yearly';
     expect(BillingEntitlement.isSubscribed([], product), false);
     expect(
       BillingEntitlement.isSubscribed(
@@ -108,7 +108,7 @@ void main() {
   });
 
   test('pending purchase is detected, purchased is not pending', () {
-    const product = 'apnacircle_family_yearly';
+    const product = 'gigblow_circle_family_yearly';
     expect(
       BillingEntitlement.hasPendingPurchase(
         [fakePurchase(productID: product, status: PurchaseStatus.pending)],
@@ -156,7 +156,7 @@ void main() {
   test('incomingNumber returns null when the channel throws', () async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('apnacircle/calls'),
+      const MethodChannel('com.gigblow.circle/calls'),
       (MethodCall call) async {
         throw PlatformException(code: 'UNAVAILABLE');
       },
@@ -164,7 +164,7 @@ void main() {
     addTearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
-        const MethodChannel('apnacircle/calls'),
+        const MethodChannel('com.gigblow.circle/calls'),
         null,
       );
     });
@@ -175,7 +175,7 @@ void main() {
   test('hasCallLogPermission reads the native value', () async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('apnacircle/calls'),
+      const MethodChannel('com.gigblow.circle/calls'),
       (MethodCall call) async {
         if (call.method == 'hasCallLogPermission') return true;
         return null;
@@ -184,7 +184,7 @@ void main() {
     addTearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
-        const MethodChannel('apnacircle/calls'),
+        const MethodChannel('com.gigblow.circle/calls'),
         null,
       );
     });
