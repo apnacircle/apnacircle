@@ -43,7 +43,7 @@ import 'sync_service.dart';
 ///   the battery even for a phone sitting at home) and publishes
 ///   it to the member's own RTDB node, with the same 50 m / 60 s
 ///   throttle as LocationService. The service shows a permanent
-///   notification: "ApnaCircle is sharing your location with your
+///   notification: "GigBlow Circle is sharing your location with your
 ///   family".
 /// * It starts automatically once the member is in a circle AND
 ///   background permission is granted, and stops when they leave
@@ -82,9 +82,9 @@ class BackgroundLocationService {
   static const String channelName = 'Location sharing';
 
   /// The permanent notification while the service runs.
-  static const String notificationTitle = 'ApnaCircle';
+  static const String notificationTitle = 'GigBlow Circle';
   static const String notificationText =
-      'ApnaCircle is sharing your location with your family';
+      'GigBlow Circle is sharing your location with your family';
 
   /// Localized [notificationText]. The const above stays (English)
   /// for existing call sites; the service start/update paths use
@@ -111,7 +111,7 @@ class BackgroundLocationService {
         channelId: channelId,
         channelName: channelName,
         channelDescription:
-            'Shows while ApnaCircle shares your location with your family in the background.',
+            'Shows while GigBlow Circle shares your location with your family in the background.',
         channelImportance: NotificationChannelImportance.LOW,
         priority: NotificationPriority.LOW,
       ),
@@ -167,7 +167,7 @@ class BackgroundLocationService {
       );
       return result is ServiceRequestSuccess;
     } catch (e) {
-      debugPrint('ApnaCircle: background location start failed ($e)');
+      debugPrint('GigBlow Circle: background location start failed ($e)');
       return false;
     }
   }
@@ -191,7 +191,7 @@ class BackgroundLocationService {
         await FlutterForegroundTask.stopService();
       }
     } catch (e) {
-      debugPrint('ApnaCircle: background location stop failed ($e)');
+      debugPrint('GigBlow Circle: background location stop failed ($e)');
     }
     try {
       await FlutterForegroundTask.saveData(key: dataCircleId, value: '');
@@ -318,7 +318,7 @@ class BackgroundLocationTaskHandler extends TaskHandler {
     } catch (e) {
       // Demo mode (no Firebase project) or init failure — the task
       // stays alive but publishes nothing, never crashes.
-      debugPrint('ApnaCircle: background task Firebase init failed ($e)');
+      debugPrint('GigBlow Circle: background task Firebase init failed ($e)');
       _db = null;
     }
   }
@@ -535,7 +535,7 @@ class BackgroundLocationTaskHandler extends TaskHandler {
         // Notification text is cosmetic — sharing already happened.
       }
     } catch (e) {
-      debugPrint('ApnaCircle: background location publish failed ($e)');
+      debugPrint('GigBlow Circle: background location publish failed ($e)');
     }
   }
 
@@ -563,7 +563,7 @@ class BackgroundLocationTaskHandler extends TaskHandler {
           .update(data);
       _batteryTracker.markPublished(battery: battery, now: now);
     } catch (e) {
-      debugPrint('ApnaCircle: background battery publish failed ($e)');
+      debugPrint('GigBlow Circle: background battery publish failed ($e)');
     }
   }
 
@@ -612,7 +612,7 @@ class BackgroundLocationTaskHandler extends TaskHandler {
       published = true;
     } catch (e) {
       debugPrint(
-        'ApnaCircle: background adminDisabled publish failed ($e)',
+        'GigBlow Circle: background adminDisabled publish failed ($e)',
       );
     }
     if (!published) return; // Flag survives — retry next cycle.
@@ -680,7 +680,7 @@ class BackgroundLocationTaskHandler extends TaskHandler {
           .push()
           .set(event.toJson());
     } catch (e) {
-      debugPrint('ApnaCircle: internetOff alert failed ($e)');
+      debugPrint('GigBlow Circle: internetOff alert failed ($e)');
     }
   }
 
@@ -704,7 +704,7 @@ class BackgroundLocationTaskHandler extends TaskHandler {
           .push()
           .set(event.toJson());
     } catch (e) {
-      debugPrint('ApnaCircle: locationOff alert failed ($e)');
+      debugPrint('GigBlow Circle: locationOff alert failed ($e)');
     }
   }
 
