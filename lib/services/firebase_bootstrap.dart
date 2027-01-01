@@ -27,11 +27,11 @@ class FirebaseBootstrap {
     try {
       await Firebase.initializeApp();
       available = true;
-      debugPrint('ApnaCircle: Firebase connected — live sync ON.');
+      debugPrint('GigBlow Circle: Firebase connected — live sync ON.');
     } catch (e) {
       // No google-services.json / no project yet: demo mode.
       available = false;
-      debugPrint('ApnaCircle: Firebase not configured ($e) — demo mode.');
+      debugPrint('GigBlow Circle: Firebase not configured ($e) — demo mode.');
     }
   }
 }
