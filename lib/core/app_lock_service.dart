@@ -26,17 +26,17 @@ import 'time_lock.dart';
 /// cannot block other apps by itself. The real enforcement is native
 /// — an AccessibilityService detects a locked app coming to the
 /// foreground and shows the PIN screen (LockActivity), plus Device
-/// Admin so the child cannot uninstall ApnaCircle easily. That
+/// Admin so the child cannot uninstall GigBlow Circle easily. That
 /// native layer lives in android/app/src/main/kotlin/.../:
 /// AppLockService.kt (declared in AndroidManifest.xml + res/xml/
 /// accessibility_service_config.xml since v0.6.3 — before that the
 /// service was never declared, so nothing was ever blocked) and
 /// LockActivity.kt (the PIN screen; correct PIN = 5-minute grant).
 /// The user MUST enable the service once in Settings →
-/// Accessibility → ApnaCircle App Lock; [isServiceEnabled] reports
+/// Accessibility → GigBlow Circle App Lock; [isServiceEnabled] reports
 /// it and [openAccessibilitySettings] opens those settings. The
 /// Dart side below is the UI + list + PIN gate + schedule logic;
-/// it talks to native code over the `apnacircle/applock` channel.
+/// it talks to native code over the `com.gigblow.circle/applock` channel.
 class LockedApp {
   final String name;
   final String packageName;
@@ -408,7 +408,7 @@ class AppLockService {
   }
 
   /// Open Android Settings → Accessibility so the user can enable
-  /// ApnaCircle App Lock. Only the user's own tap there enables
+  /// GigBlow Circle App Lock. Only the user's own tap there enables
   /// it — no app can enable an AccessibilityService by itself.
   static Future<void> openAccessibilitySettings() async {
     try {
