@@ -83,7 +83,7 @@ class AlertNotifications {
 
   /// English default (kept for existing call sites). Use
   /// [channelNameFor]/[channelDescriptionFor] for the locale.
-  static const String channelName = 'ApnaCircle Alerts';
+  static const String channelName = 'GigBlow Circle Alerts';
   static const String channelDescription =
       'Loud emergency alerts from your family — SOS and safety '
       'alerts. Keep sound on.';
