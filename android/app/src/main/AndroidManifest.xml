@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ApnaCircle AndroidManifest.
+<!-- GigBlow Circle AndroidManifest.
      Sensitive permissions (SMS, CALL_LOG, background location) are
      restricted by Play Store — each needs a declaration + video
      justification at submission. See README "Play Store — sensitive
@@ -42,7 +42,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Offline location fallback (v0.3): the parent's phone reads
-         APNACIRCLE LOC: SMS from the child's phone when the child
+         GIGBLOW CIRCLE LOC: SMS from the child's phone when the child
          has no data. SmsReceiver ignores every other SMS. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <!-- v0.6.23: media sharing — pick photos/videos/audio/
@@ -67,7 +67,7 @@
          here did nothing and is removed. -->
 
     <application
-        android:label="ApnaCircle"
+        android:label="GigBlow Circle"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round">
@@ -91,7 +91,7 @@
         <!-- v0.6.10: FCM notification messages with no channel set
              are shown by the system on this channel, so a push that
              arrives while the app is closed/killed still rings loud
-             on "ApnaCircle Alerts" (sound + vibration) instead of
+             on "GigBlow Circle Alerts" (sound + vibration) instead of
              the silent default channel. The channel itself is
              created at startup by NotificationService. -->
         <meta-data
@@ -101,7 +101,7 @@
             android:name="flutterEmbedding"
             android:value="2" />
         <!-- Offline SMS location (v0.3): SmsReceiver only acts on
-             messages starting with "APNACIRCLE LOC:" — see
+             messages starting with "GIGBLOW CIRCLE LOC:" — see
              SmsReceiver.kt. SMS_RECEIVED is delivered to any app
              holding RECEIVE_SMS (no need to be the default SMS app). -->
         <receiver
@@ -145,9 +145,9 @@
              the user's own tap on Android's system screen. Honest
              limit: admin cannot truly BLOCK uninstall — it forces
              deactivation first + an alert (see
-             ApnaCircleDeviceAdminReceiver). -->
+             GigBlowCircleDeviceAdminReceiver). -->
         <receiver
-            android:name=".ApnaCircleDeviceAdminReceiver"
+            android:name=".GigBlowCircleDeviceAdminReceiver"
             android:exported="false"
             android:permission="android.permission.BIND_DEVICE_ADMIN">
             <meta-data
@@ -163,7 +163,7 @@
              never appeared in Settings → Accessibility, and no
              locked app was ever blocked ("App lock nhi ho rhi").
              The user must enable it once in Settings → Accessibility
-             → ApnaCircle App Lock; the app's Locks screen shows
+             → GigBlow Circle App Lock; the app's Locks screen shows
              whether it is ON and opens those settings. -->
         <service
             android:name=".AppLockService"
