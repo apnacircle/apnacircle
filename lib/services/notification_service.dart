@@ -89,7 +89,7 @@ local.NotificationDetails _chatDetails() {
       enableVibration: true,
       category: local.AndroidNotificationCategory.message,
       visibility: local.NotificationVisibility.public,
-      ticker: 'ApnaCircle chat',
+      ticker: 'GigBlow Circle chat',
     ),
     iOS: local.DarwinNotificationDetails(
       presentAlert: true,
@@ -116,7 +116,7 @@ Future<bool> _postChatNotification(
     );
     return true;
   } catch (e) {
-    debugPrint('ApnaCircle: chat notification failed ($e)');
+    debugPrint('GigBlow Circle: chat notification failed ($e)');
     return false;
   }
 }
@@ -147,7 +147,7 @@ local.NotificationDetails _alertDetails({required bool isSos}) {
           ? local.AndroidNotificationCategory.call
           : local.AndroidNotificationCategory.message,
       visibility: local.NotificationVisibility.public,
-      ticker: 'ApnaCircle alert',
+      ticker: 'GigBlow Circle alert',
     ),
     iOS: local.DarwinNotificationDetails(
       presentAlert: true,
@@ -176,7 +176,7 @@ Future<bool> _postAlertNotification(
     );
     return true;
   } catch (e) {
-    debugPrint('ApnaCircle: alert notification failed ($e)');
+    debugPrint('GigBlow Circle: alert notification failed ($e)');
     return false;
   }
 }
@@ -198,7 +198,7 @@ Future<bool> _postAlertNotification(
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   debugPrint(
-    'ApnaCircle: background push: ${message.notification?.title}',
+    'GigBlow Circle: background push: ${message.notification?.title}',
   );
   try {
     DartPluginRegistrant.ensureInitialized();
@@ -252,7 +252,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       ),
     );
   } catch (e) {
-    debugPrint('ApnaCircle: background alert notification failed ($e)');
+    debugPrint('GigBlow Circle: background alert notification failed ($e)');
   }
 }
 
@@ -260,7 +260,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 /// to the family (v0.3, 22 Nov 2026), LOUD since v0.6.10.
 ///
 /// What is wired HERE:
-/// * A dedicated "ApnaCircle Alerts" channel (IMPORTANCE_HIGH,
+/// * A dedicated "GigBlow Circle Alerts" channel (IMPORTANCE_HIGH,
 ///   sound + vibration + lights), created at startup so it exists
 ///   before any alert arrives. The manifest also points FCM's
 ///   default channel at it, so a push that arrives while the app
@@ -276,7 +276,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 ///   tab ([tapRequests] + [takePendingTap]); tapping a chat
 ///   notification opens the Chat tab (payload 'chat', v0.6.11).
 /// * Chat messages (v0.6.11) go on their OWN normal-importance
-///   channel ("ApnaCircle Chat") with sound + vibration — sender
+///   channel ("GigBlow Circle Chat") with sound + vibration — sender
 ///   name + preview, like WhatsApp — and NEVER ring like an SOS.
 ///   Own messages never notify, and neither do messages in the
 ///   chat the user is already looking at ([openChatCircleId],
@@ -407,7 +407,7 @@ class NotificationService extends ChangeNotifier {
       await android?.createNotificationChannel(_chatChannel());
       _localReady = true;
     } catch (e) {
-      debugPrint('ApnaCircle: local notifications init failed ($e)');
+      debugPrint('GigBlow Circle: local notifications init failed ($e)');
     }
   }
 
@@ -454,7 +454,7 @@ class NotificationService extends ChangeNotifier {
         _messagesController.add(message);
       });
     } catch (e) {
-      debugPrint('ApnaCircle: FCM init failed ($e)');
+      debugPrint('GigBlow Circle: FCM init failed ($e)');
     }
   }
 
@@ -569,7 +569,7 @@ class NotificationService extends ChangeNotifier {
       );
       return true;
     } catch (e) {
-      debugPrint('ApnaCircle: incoming-call notification failed ($e)');
+      debugPrint('GigBlow Circle: incoming-call notification failed ($e)');
       return false;
     }
   }
