@@ -38,7 +38,7 @@ void main() {
   group('chat channel (v0.6.11)', () {
     test('channel id/name/payload are the chat ones', () {
       expect(ChatNotifications.channelId, 'apnacircle_chat');
-      expect(ChatNotifications.channelName, 'ApnaCircle Chat');
+      expect(ChatNotifications.channelName, 'GigBlow Circle Chat');
       expect(ChatNotifications.tapPayload, 'chat');
     });
 
