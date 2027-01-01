@@ -954,12 +954,12 @@ class _HomeMapScreenState extends State<HomeMapScreen>
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
         title: activeRoleText == null
-            ? const Text('ApnaCircle')
+            ? const Text('GigBlow Circle')
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('ApnaCircle'),
+                  const Text('GigBlow Circle'),
                   Text(
                     activeRoleText,
                     style: const TextStyle(fontSize: 12),
