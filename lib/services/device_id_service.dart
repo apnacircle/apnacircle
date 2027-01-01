@@ -15,7 +15,7 @@ import '../core/constants.dart';
 /// trial (parent phone and child phone are separate devices).
 ///
 /// How it works: Android ID (Settings.Secure.ANDROID_ID) comes
-/// over the small `apnacircle/device` platform channel (see
+/// over the small `com.gigblow.circle/device` platform channel (see
 /// MainActivity.kt) — no new package needed. The raw id NEVER
 /// leaves the phone: only its SHA-256 hash is stored, in the
 /// Realtime Database under `trials/{hash}` and in the local cache.
