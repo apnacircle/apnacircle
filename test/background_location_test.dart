@@ -84,8 +84,8 @@ void main() {
   group('BackgroundLocationService constants', () {
     test('the notification tells the truth about what is shared', () {
       expect(BackgroundLocationService.notificationText,
-          'ApnaCircle is sharing your location with your family');
-      expect(BackgroundLocationService.notificationTitle, 'ApnaCircle');
+          'GigBlow Circle is sharing your location with your family');
+      expect(BackgroundLocationService.notificationTitle, 'GigBlow Circle');
       expect(BackgroundLocationService.channelId, 'apnacircle_location');
     });
 
