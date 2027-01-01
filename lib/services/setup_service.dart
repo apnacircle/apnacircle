@@ -179,7 +179,7 @@ extension SetupStepInfo on SetupStep {
 /// the exemption dialog never appears again — tapping "Allow" in
 /// the wizard then does nothing, no matter how often it is tapped.
 /// The only route left is the manual one the user was told in
-/// chat: Settings → Apps → ApnaCircle → Battery → "Unrestricted".
+/// chat: Settings → Apps → GigBlow Circle → Battery → "Unrestricted".
 /// This opens exactly that App info page, so the user never has
 /// to hunt for it. Returns false when the page could not be
 /// opened (never a crash).
