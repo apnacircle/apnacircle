@@ -89,7 +89,7 @@ String? tierProductId(String? tier) {
 
 /// Tier for a Google Play Billing product id, or null when it is
 /// not one of the three tier products (e.g. the family product
-/// `apnacircle_family_yearly` is NOT a tier).
+/// `gigblow_circle_family_yearly` is NOT a tier).
 String? productIdTier(String productId) {
   if (productId == AppConstants.billingSilverProductId) return tierSilver;
   if (productId == AppConstants.billingGoldProductId) return tierGold;
