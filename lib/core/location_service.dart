@@ -10,7 +10,7 @@ import 'constants.dart';
 /// * [off] — permission denied / denied forever, or the phone's
 ///   location services are switched off entirely.
 /// * [whileInUse] — "Allow only while using the app": the parent
-///   sees the child ONLY while ApnaCircle is open on the child's
+///   sees the child ONLY while GigBlow Circle is open on the child's
 ///   phone. Background tracking cannot run.
 /// * [always] — "Allow all the time": the background service can
 ///   keep sharing even when the app is closed (v0.6.4).
@@ -203,7 +203,7 @@ class LocationService {
     }
   }
 
-  /// Ask Android to exempt ApnaCircle from battery optimization, so
+  /// Ask Android to exempt GigBlow Circle from battery optimization, so
   /// the phone does not kill the background location service to
   /// save battery. Returns true when exempt. Some phones (notably
   /// Xiaomi / Oppo / Vivo with aggressive killers) still stop
