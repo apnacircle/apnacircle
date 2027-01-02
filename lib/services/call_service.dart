@@ -197,8 +197,15 @@ class CallService extends ChangeNotifier {
   /// dropped — they are drained into the connection the moment
   /// it is built (see _drainPendingFor). Each entry keeps its
   /// node key so a re-fired snapshot never queues a duplicate.
-  final Map<String, List<({String candidate, String? sdpMid, int? sdpMLineIndex, String key})>>
-      _pendingCandidates = {};
+  final Map<
+      String,
+      List<
+          ({
+            String candidate,
+            String? sdpMid,
+            int? sdpMLineIndex,
+            String key
+          })>> _pendingCandidates = {};
 
   /// v0.6.37: same buffering for answers whose connection does
   /// not exist yet (latest answer per peer wins).
@@ -210,6 +217,17 @@ class CallService extends ChangeNotifier {
   /// offerer-side ICE restart per peer (see _iceRestarted).
   final Map<String, RTCIceConnectionState> _iceStates = {};
   final Set<String> _iceRestarted = {};
+
+  /// v0.6.45 (audio call stuck on "Connecting…", reported live
+  /// 2 Jan 2027 — video connected, audio never did, same Wi-Fi):
+  /// a candidate applied before the remote description exists
+  /// throws and was only retried if another snapshot happened to
+  /// arrive; when none did, ICE never completed. Failed
+  /// candidates now schedule a debounced re-read/reconcile, and
+  /// a per-peer watchdog restarts ICE once when a connection is
+  /// still not connected 20 s after it was built.
+  Timer? _candidateRetryTimer;
+  final Map<String, Timer> _connectWatchdogs = {};
 
   /// True when at least one peer connection is ICE-connected.
   bool get isAnyPeerConnected => _iceStates.values.any(
@@ -522,6 +540,9 @@ class CallService extends ChangeNotifier {
             RTCSessionDescription(answer.sdp, answer.type),
           );
           _appliedAnswers[uid] = answer.sdp;
+          // v0.6.45: candidates that failed before this answer
+          // landed (no remote description yet) get retried now.
+          _scheduleCandidateRetry();
         } catch (_) {
           // A late/duplicate answer is harmless — ignore it.
         }
@@ -548,8 +569,7 @@ class CallService extends ChangeNotifier {
             // key); it is drained when the connection is built.
             // Dropping it here was fault #1/#2: candidates the
             // caller gathered before I answered were lost.
-            final pending =
-                _pendingCandidates.putIfAbsent(uid, () => []);
+            final pending = _pendingCandidates.putIfAbsent(uid, () => []);
             if (!pending.any((p) => p.key == key)) {
               pending.add((
                 candidate: parsed.candidate,
@@ -570,7 +590,11 @@ class CallService extends ChangeNotifier {
             );
             seen.add(key);
           } catch (_) {
-            // A candidate for a closed connection — ignore it.
+            // v0.6.45: usually "no remote description yet" — the
+            // candidate stays unseen and a retry reconcile is
+            // scheduled, instead of waiting for a snapshot that
+            // may never come (audio call stuck on Connecting…).
+            _scheduleCandidateRetry();
           }
         }
       }
@@ -609,7 +633,12 @@ class CallService extends ChangeNotifier {
         );
         seen.add(c.key);
       } catch (_) {
-        // A candidate for a closed connection — ignore it.
+        // v0.6.45: drained before the remote description exists
+        // (the answerer path drains inside _createPeerConnection,
+        // before setRemoteDescription(offer)) — keep it pending
+        // and retry, never drop it.
+        _pendingCandidates.putIfAbsent(peerUid, () => []).add(c);
+        _scheduleCandidateRetry();
       }
     }
   }
@@ -837,6 +866,12 @@ class CallService extends ChangeNotifier {
     _pendingAnswers.clear();
     _iceStates.clear();
     _iceRestarted.clear();
+    _candidateRetryTimer?.cancel();
+    _candidateRetryTimer = null;
+    for (final t in _connectWatchdogs.values) {
+      t.cancel();
+    }
+    _connectWatchdogs.clear();
     _remoteStreams.clear();
     await _closeLocalMedia();
     notifyListeners();
@@ -941,6 +976,16 @@ class CallService extends ChangeNotifier {
         await pc?.close();
       } catch (_) {}
     }
+  }
+
+  /// v0.6.45: debounced retry of signaling reconcile after a
+  /// candidate failed to apply (see _candidateRetryTimer).
+  void _scheduleCandidateRetry() {
+    _candidateRetryTimer?.cancel();
+    _candidateRetryTimer = Timer(const Duration(seconds: 2), () {
+      final call = _activeCall;
+      if (call != null) unawaited(_reReadAndReconcile(call));
+    });
   }
 
   /// Re-answer a FRESH offer on an EXISTING peer connection —
@@ -1085,6 +1130,29 @@ class CallService extends ChangeNotifier {
       }
     };
     _peerConnections[peerUid] = pc;
+    // v0.6.45 watchdog: still not ICE-connected 20 s after the
+    // connection was built means signaling lost something (the
+    // live audio-call fault). The offerer restarts ICE once;
+    // the answerer re-reads the node so any missed offer /
+    // candidates are applied.
+    _connectWatchdogs[peerUid]?.cancel();
+    _connectWatchdogs[peerUid] = Timer(const Duration(seconds: 20), () {
+      final call = _activeCall;
+      final myUid = _myUid;
+      if (call == null || myUid == null) return;
+      if (_peerConnections[peerUid] != pc) return;
+      final state = _iceStates[peerUid];
+      if (state == RTCIceConnectionState.RTCIceConnectionStateConnected ||
+          state == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
+        return;
+      }
+      if (shouldOfferTo(myUid, peerUid) && !_iceRestarted.contains(peerUid)) {
+        _iceRestarted.add(peerUid);
+        unawaited(_restartIce(peerUid, pc));
+      } else {
+        unawaited(_reReadAndReconcile(call));
+      }
+    });
     // v0.6.37: drain anything buffered for this peer (answers /
     // candidates written while the connection was being built)
     // the moment the connection exists.
